@@ -1631,6 +1631,33 @@ input:focus-visible {
 .summary-buddy-card {
   display: grid;
   gap: 14px;
+  justify-items: center;
+}
+
+.summary-buddy-card .demo-card-top,
+.summary-buddy-card .xp-panel {
+  width: 100%;
+}
+
+.summary-buddy-card .buddy-speech {
+  max-width: 100%;
+  border-radius: 16px;
+  padding: 12px 16px;
+  font-size: 14px;
+}
+
+.coach-action-box {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.coach-note {
+  margin: 0;
+  font-size: 10px;
 }
 
 .demo-card-top {

@@ -47,6 +47,7 @@ import {
 } from "./buddy.js";
 import { Bot3DController } from "./buddy-3d.js";
 import { createHomeAnimations } from "./home-animations.js";
+import { SessionCoachController } from "./coach.js";
 
 const WASM_BASE_PATH = "./wasm";
 const POSE_MODEL_PATH = "./models/pose_landmarker_lite.task";
@@ -161,8 +162,12 @@ const summaryEmptyEl = document.getElementById("summary-empty");
 const summaryContentEl = document.getElementById("summary-content");
 const summaryEyebrowEl = document.getElementById("summary-eyebrow");
 const summaryHeadingEl = document.getElementById("summary-heading");
+const summaryCoachLabelEl = document.getElementById("summary-coach-label");
 const summaryConditionBadgeEl = document.getElementById("summary-condition-badge");
+const summaryBuddySpeechEl = document.getElementById("summary-buddy-speech");
 const summaryBuddyMountEl = document.getElementById("summary-buddy-mount");
+const getCoachTipBtnEl = document.getElementById("get-coach-tip-btn");
+const summaryCoachNoteEl = document.getElementById("summary-coach-note");
 const summaryLevelLabelEl = document.getElementById("summary-level-label");
 const summaryXpEarnedEl = document.getElementById("summary-xp-earned");
 const summaryXpBarEl = document.getElementById("summary-xp-bar");
@@ -202,6 +207,7 @@ const sessionStats = new SessionStatsTracker();
 const buddySpeech = new BuddySpeechController();
 const reactionTracker = new BotReactionTracker();
 const bot3d = new Bot3DController();
+const coachController = new SessionCoachController();
 const homeAnimations = createHomeAnimations({
   sphereCanvas: heroSphereCanvasEl,
   waveCanvas: footerWaveCanvasEl,
@@ -1105,6 +1111,7 @@ function finalizeCurrentMission(endReason = "ended") {
     slouchCount: stats.slouchCount,
     drinks: Math.max(stats.drinks, snap.streak),
     longestUprightMs: stats.longestUprightMs,
+    eyeWarnings: stats.eyeWarnings || 0,
     xpEarned: prog.sessionXpEarned,
     endLevel: prog.level,
     finalCondition,
@@ -1173,6 +1180,28 @@ function renderSummaryPage() {
   sumSlouchesEl.textContent = String(summary.slouchCount);
   sumDrinksEl.textContent = String(summary.drinks);
   sumLongestEl.textContent = fmtDuration(summary.longestUprightMs);
+
+  const cachedTip = coachController.getCached(summary.id);
+  if (cachedTip) {
+    summaryCoachLabelEl.textContent = cachedTip.label.toUpperCase();
+    summaryBuddySpeechEl.textContent = `"${cachedTip.text}"`;
+    getCoachTipBtnEl.disabled = true;
+    getCoachTipBtnEl.textContent = "Tip shown for this session";
+    summaryCoachNoteEl.textContent =
+      cachedTip.source === "ai"
+        ? "Generated from your 6 session numbers."
+        : "Standard built-in tip (no AI response used).";
+  } else {
+    summaryCoachLabelEl.textContent = "BUDDY CONDITION";
+    summaryBuddySpeechEl.textContent =
+      '"Nice work finishing! Press below for a coach tip from your numbers."';
+    getCoachTipBtnEl.disabled = coachController.hasUsedSession(summary.id);
+    getCoachTipBtnEl.textContent = getCoachTipBtnEl.disabled
+      ? "Checking numbers…"
+      : "Get coach tip";
+    summaryCoachNoteEl.textContent =
+      "Sends only session numbers to Google when pressed (once per session).";
+  }
 }
 
 function renderHistoryPage() {
@@ -1462,6 +1491,7 @@ function processVideoFrame(timestampMs) {
       nowMs: safeTs,
       postureSnapshot,
       manualPaused,
+      eyeWarn: blinkSnapshot.warn && settingsStore.get().eyeRemindersEnabled,
     });
     const goalNow = missionGoal.update({
       uprightMs: statsNow.uprightMs,
@@ -1796,6 +1826,21 @@ failRestartBtnEl.addEventListener("click", () => {
   missionSavedForCurrentRun = false;
   manualPaused = false;
   navigateTo("setup");
+});
+
+getCoachTipBtnEl?.addEventListener("click", async () => {
+  const summary = latestSummary || historyStore.getLatest();
+  if (!summary || coachController.hasUsedSession(summary.id)) {
+    return;
+  }
+  getCoachTipBtnEl.disabled = true;
+  getCoachTipBtnEl.textContent = "Checking numbers…";
+  summaryCoachLabelEl.textContent = "COACH";
+
+  await coachController.requestTip(summary);
+  if (currentRoute === "summary") {
+    renderSummaryPage();
+  }
 });
 
 mobileMenuBtnEl?.addEventListener("click", () => {

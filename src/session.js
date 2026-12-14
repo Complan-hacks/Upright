@@ -35,6 +35,8 @@ export class SessionStatsTracker {
     this.drinks = 0;
     this.currentUprightStretchMs = 0;
     this.longestUprightMs = 0;
+    this.eyeWarnings = 0;
+    this.wasEyeWarn = false;
     this.active = false;
   }
 
@@ -52,6 +54,7 @@ export class SessionStatsTracker {
     dtMsOverride = null,
     postureSnapshot,
     manualPaused = false,
+    eyeWarn = false,
   }) {
     if (!this.active || !postureSnapshot) {
       return {
@@ -81,6 +84,12 @@ export class SessionStatsTracker {
 
     this.durationMs += dtMs;
     this.drinks = Math.max(this.drinks, postureSnapshot.streak || 0);
+
+    const warnActive = Boolean(eyeWarn);
+    if (warnActive && !this.wasEyeWarn) {
+      this.eyeWarnings += 1;
+    }
+    this.wasEyeWarn = warnActive;
 
     if (postureSnapshot.enteredBad) {
       this.slouchCount += 1;
@@ -122,6 +131,7 @@ export class SessionStatsTracker {
       slouchCount: this.slouchCount,
       drinks: this.drinks,
       longestUprightMs: Math.round(this.longestUprightMs),
+      eyeWarnings: this.eyeWarnings,
     };
   }
 }
@@ -286,6 +296,7 @@ export class SessionHistoryStore {
       slouchCount: Math.max(0, Math.round(summary.slouchCount || 0)),
       drinks: Math.max(0, Math.round(summary.drinks || 0)),
       longestUprightMs: Math.max(0, Math.round(summary.longestUprightMs || 0)),
+      eyeWarnings: Math.max(0, Math.round(summary.eyeWarnings || 0)),
       xpEarned: Math.max(0, Math.round(summary.xpEarned || 0)),
       endLevel: Math.max(1, Math.round(summary.endLevel || 1)),
       finalCondition: summary.finalCondition || "happy",

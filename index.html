@@ -102,7 +102,7 @@
                     <a class="pill" href="#/history">History</a>
                   </div>
                   <p class="mono privacy-note-inline">
-                    Camera stays on your device. Zero accounts. Nothing uploaded.
+                    Video never leaves your device. Session numbers go to Google only when you press Get coach tip.
                   </p>
                 </div>
               </div>
@@ -285,21 +285,21 @@
             <div class="wrap split-editorial">
               <div>
                 <div class="eyebrow">Privacy</div>
-                <h2 id="privacy-heading" class="section-title">Everything stays in your browser.</h2>
+                <h2 id="privacy-heading" class="section-title">Video never leaves your device.</h2>
                 <p class="section-intro">
-                  No sign-ups, no cloud storage, and no recording. Your webcam closes automatically the moment you leave Setup or Mission, and session logs live only on your device.
+                  No sign-ups, no video storage, and no background uploads. Your camera closes as soon as you leave Setup or Mission, and session numbers only go to Google if you press the coach button on Summary.
                 </p>
               </div>
               <div class="privacy-cards">
                 <div class="editorial-card">
-                  <span class="mono">01 / LOCAL</span>
-                  <h3>Zero video uploads</h3>
-                  <p>Frames are checked directly on your device and discarded immediately.</p>
+                  <span class="mono">01 / CAMERA</span>
+                  <h3>Video stays on your device</h3>
+                  <p>Posture, drink, and eye checks run locally in your browser. Zero images or video are ever uploaded.</p>
                 </div>
                 <div class="editorial-card">
-                  <span class="mono">02 / OFFLINE</span>
-                  <h3>Works without internet</h3>
-                  <p>Install Upright cleanly once and run sessions even offline.</p>
+                  <span class="mono">02 / COACH</span>
+                  <h3>Numbers only when you ask</h3>
+                  <p>Pressing Get coach tip sends only 6 numeric totals for that session to Google&mdash;never images, video, or personal details.</p>
                 </div>
               </div>
             </div>
@@ -315,7 +315,7 @@
               <div class="faq-list">
                 <details class="faq-item">
                   <summary>Does my video ever leave my computer or phone?</summary>
-                  <p>No. Camera frames stay strictly inside your browser tab and are never saved or sent to any server.</p>
+                  <p>Never. Camera frames stay strictly inside your browser tab. Only 6 session numbers go to Google, and only when you press Get coach tip on Summary.</p>
                 </details>
                 <details class="faq-item">
                   <summary>What changes between Demo and Work mode?</summary>
@@ -398,7 +398,7 @@
                   <span class="mono">Step 01</span>
                   <h2>Turn on your camera</h2>
                   <p>
-                    Upright checks your shoulders, face, and drink cup locally on your device—nothing leaves your browser. Allow camera access when ready.
+                    Video never leaves your device—posture, drink, and eye checks run in your browser. Session numbers only go to Google if you press the coach button on Summary.
                   </p>
                   <p id="setup-model-status" class="mono status-note">
                     Getting posture sensors ready…
@@ -648,10 +648,26 @@
             <div id="summary-content" class="summary-grid hidden">
               <div class="editorial-card summary-buddy-card">
                 <div class="demo-card-top">
-                  <span class="mono">BUDDY CONDITION</span>
+                  <span id="summary-coach-label" class="mono">BUDDY CONDITION</span>
                   <span id="summary-condition-badge" class="status-badge status-good">Happy</span>
                 </div>
+                <p
+                  id="summary-buddy-speech"
+                  class="buddy-speech buddy-bubble-top"
+                  role="status"
+                  aria-live="polite"
+                >
+                  "Great finish! Press below for a tip from your numbers."
+                </p>
                 <div id="summary-buddy-mount" class="buddy-stage buddy-3d-stage"></div>
+                <div class="coach-action-box">
+                  <button id="get-coach-tip-btn" class="pill dark" type="button">
+                    Get coach tip
+                  </button>
+                  <p id="summary-coach-note" class="mono coach-note">
+                    Sends only session numbers to Google when pressed (once per session).
+                  </p>
+                </div>
                 <div class="xp-panel">
                   <div class="xp-panel-head">
                     <span id="summary-level-label" class="mono">Level 1</span>

@@ -33,7 +33,12 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) {
     return;
   }
-  if (url.pathname.startsWith("/__dev") || url.pathname.startsWith("/test-clips")) {
+  if (
+    url.pathname.startsWith("/__dev") ||
+    url.pathname.startsWith("/test-clips") ||
+    url.pathname === "/api" ||
+    url.pathname.startsWith("/api/")
+  ) {
     return;
   }
 
