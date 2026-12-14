@@ -89,6 +89,3 @@ Upright is designed around **local-first computer vision**[cite: 1]:
 * **Build & Testing:** Built with Antigravity; verified with **49 automated tests** and **replayed video clips**[cite: 1]
 
 ---
-
-# Start the development server
-npm run dev
