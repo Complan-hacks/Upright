@@ -106,23 +106,24 @@ test("evaluateFrame rule (b): shoulders missing is BAD if E > 115% of baseline, 
   );
 });
 
-test("calibration requires |T| < 5, >= 30 frames, H stdDev < 5% of median, and locks during game", () => {
+test("calibration requires |T| <= 10, >= 3s and 30 frames (10s timeout), H stdDev < 5% of median, and locks during game", () => {
   const tracker = new PostureTracker(null);
 
-  // Tilted shoulders (|T| > 5 deg) are not collected -> < 30 frames -> fail
+  // Tilted shoulders (|T| ~ 18.4 > 10 deg) are rejected -> hits 10s timeout with 0/30 frames -> fail
   const tiltedLm = makeLandmarks({
     shoulderL: { x: 0.65, y: 0.55, visibility: 0.95 },
     shoulderR: { x: 0.35, y: 0.45, visibility: 0.95 },
   });
   tracker.startCalibration(0);
-  for (let i = 1; i <= 35; i++) {
-    tracker.update(tiltedLm, 1000, 1000, i * 90);
+  for (let i = 1; i <= 100; i++) {
+    tracker.update(tiltedLm, 1000, 1000, i * 100);
   }
   assert.equal(tracker.getSnapshot().state, "UNCALIBRATED");
-  assert.match(tracker.getSnapshot().calibration.error, /at least 30/);
+  assert.match(tracker.getSnapshot().calibration.error, /collected 0\/30 valid frames/);
+  assert.equal(tracker.getSnapshot().calibration.topRejectionReason, "shoulders tilted");
 
-  // H std dev > 5% of median -> fail
-  tracker.startCalibration(10000);
+  // H std dev > 5% of median -> fail once >= 3s & 30 frames are reached
+  tracker.startCalibration(15000);
   for (let i = 1; i <= 35; i++) {
     const earY = i % 2 === 0 ? 0.22 : 0.28;
     tracker.update(
@@ -132,15 +133,15 @@ test("calibration requires |T| < 5, >= 30 frames, H stdDev < 5% of median, and l
       }),
       1000,
       1000,
-      10000 + i * 90,
+      15000 + i * 90,
     );
   }
   assert.equal(tracker.getSnapshot().state, "UNCALIBRATED");
   assert.match(tracker.getSnapshot().calibration.error, /std dev/);
 
   // Valid calibration succeeds and blocks recalibration during game
-  calibrateBaseline(tracker, 20000);
-  assert.equal(tracker.startCalibration(25000), false);
+  calibrateBaseline(tracker, 25000);
+  assert.equal(tracker.startCalibration(30000), false);
 });
 
 test("NO SIGNAL clears timers and median buffer; W < 80% triggers BAD; W 85%-110% required to recover", () => {
@@ -708,4 +709,113 @@ test("Regression: compressed shoulder width uses baseline width for Moving thres
     t,
   );
   assert.equal(snap.pauseReason, null);
+});
+
+test("Calibration extends past 3s until 30 valid frames are collected and times out at 10s", () => {
+  const tracker = new PostureTracker(null);
+  const validLm = makeLandmarks();
+
+  // At 5 fps (200ms per frame), 3.0s only has 15 frames -> keep collecting past 3s until 30th frame at 6.0s
+  tracker.startCalibration(0);
+  for (let i = 1; i <= 29; i++) {
+    const snap = tracker.update(validLm, 1000, 1000, i * 200);
+    assert.equal(snap.state, "CALIBRATING");
+    assert.equal(snap.calibration.frameCount, i);
+  }
+  const doneSnap = tracker.update(validLm, 1000, 1000, 6000);
+  assert.equal(doneSnap.state, "GOOD");
+  assert.equal(doneSnap.baseline.frameCount, 30);
+
+  // If < 30 valid frames arrive before 10s timeout -> fail at >= 10s
+  const trackerTimeout = new PostureTracker(null);
+  trackerTimeout.startCalibration(0);
+  for (let i = 1; i <= 19; i++) {
+    const snap = trackerTimeout.update(validLm, 1000, 1000, i * 500);
+    assert.equal(snap.state, "CALIBRATING");
+  }
+  const failSnap = trackerTimeout.update(validLm, 1000, 1000, 10000);
+  assert.equal(failSnap.state, "UNCALIBRATED");
+  assert.match(failSnap.calibration.error, /collected 20\/30 valid frames/);
+});
+
+test("Calibration allows |T| <= 10 deg and still judges posture against user's own baseline T", () => {
+  const tracker = new PostureTracker(null, "demo");
+  // dx = 0.30, dy = 0.042 => T = atan(0.042 / 0.30) = +7.97 deg (<= 10 deg)
+  const slightlyTiltedLm = makeLandmarks({
+    shoulderL: { x: 0.65, y: 0.521, visibility: 0.95 },
+    shoulderR: { x: 0.35, y: 0.479, visibility: 0.95 },
+  });
+
+  tracker.startCalibration(0);
+  for (let i = 1; i <= 34; i++) {
+    tracker.update(slightlyTiltedLm, 1000, 1000, i * 90);
+  }
+  let snap = tracker.getSnapshot();
+  assert.equal(snap.state, "GOOD");
+  assert.ok(snap.baseline.T > 7.5 && snap.baseline.T < 8.5);
+
+  // Staying at ~8 deg stays GOOD (judged against own baseline, not 0 deg)
+  let t = 34 * 90;
+  for (let i = 1; i <= 40; i++) {
+    t += 100;
+    snap = tracker.update(slightlyTiltedLm, 1000, 1000, t);
+  }
+  assert.equal(snap.state, "GOOD");
+
+  // Tilting to -2 deg (| -2 - 8 | = 10 deg > 8 deg threshold from own baseline) enters BAD!
+  const flatLm = makeLandmarks({
+    shoulderL: { x: 0.65, y: 0.495, visibility: 0.95 },
+    shoulderR: { x: 0.35, y: 0.505, visibility: 0.95 },
+  });
+  for (let i = 1; i <= 45; i++) {
+    t += 100;
+    snap = tracker.update(flatLm, 1000, 1000, t);
+  }
+  assert.equal(snap.state, "BAD");
+  assert.ok(snap.triggerReasons.some((r) => r.includes("T differs > 8°")));
+});
+
+test("Calibration counts rejection reasons (shoulders hidden, ears hidden, head turned, shoulders tilted) and reports top reason", () => {
+  const tracker = new PostureTracker(null);
+  tracker.startCalibration(0);
+
+  const shouldersHiddenLm = makeLandmarks({
+    shoulderL: { x: 0.65, y: 0.5, visibility: 0.2 },
+    shoulderR: { x: 0.35, y: 0.5, visibility: 0.2 },
+  });
+  const earsHiddenLm = makeLandmarks({
+    earL: { x: 0.55, y: 0.25, visibility: 0.2 },
+  });
+  const headTurnedLm = makeLandmarks({
+    nose: { x: 0.54, y: 0.25, visibility: 0.95 }, // 40% offset > 25%
+  });
+  const tiltedLm = makeLandmarks({
+    shoulderL: { x: 0.65, y: 0.55, visibility: 0.95 },
+    shoulderR: { x: 0.35, y: 0.45, visibility: 0.95 }, // 18.4 deg > 10 deg
+  });
+
+  // 4 shoulders hidden, 2 ears hidden, 1 head turned, 1 shoulders tilted during calibration
+  let t = 0;
+  for (let i = 0; i < 4; i++) tracker.update(shouldersHiddenLm, 1000, 1000, (t += 100));
+  for (let i = 0; i < 2; i++) tracker.update(earsHiddenLm, 1000, 1000, (t += 100));
+  tracker.update(headTurnedLm, 1000, 1000, (t += 100));
+  tracker.update(tiltedLm, 1000, 1000, (t += 100));
+
+  let snap = tracker.getSnapshot();
+  assert.equal(snap.state, "CALIBRATING");
+  assert.deepEqual(snap.calibration.rejectionCounts, {
+    shouldersHidden: 4,
+    earsHidden: 2,
+    headTurned: 1,
+    shouldersTilted: 1,
+    noPose: 0,
+  });
+  assert.equal(snap.calibration.topRejectionReason, "shoulders hidden");
+  assert.equal(snap.calibration.topRejectionCount, 4);
+
+  // Reach 10s timeout -> failure retains counts & top reason
+  snap = tracker.update(shouldersHiddenLm, 1000, 1000, 10000);
+  assert.equal(snap.state, "UNCALIBRATED");
+  assert.equal(snap.calibration.topRejectionReason, "shoulders hidden");
+  assert.equal(snap.calibration.topRejectionCount, 5);
 });

@@ -14,8 +14,9 @@ export const MIN_VISIBILITY = 0.6;
 export const MAX_NOSE_OFFSET_RATIO = 0.25;
 
 export const CALIBRATION_DURATION_MS = 3000;
+export const CALIBRATION_TIMEOUT_MS = 10000;
 export const CALIBRATION_MIN_FRAMES = 30;
-export const CALIBRATION_MAX_T_DEG = 5;
+export const CALIBRATION_MAX_T_DEG = 10;
 export const CALIBRATION_MAX_H_STD_RATIO = 0.05;
 
 export const ROLLING_WINDOW_MS = 1000;
@@ -545,6 +546,7 @@ export class PostureTracker {
     this.calibrationSamples = [];
     this.calibrationError = null;
     this.calibrationElapsedMs = 0;
+    this.calibrationRejectionCounts = this.#emptyCalibrationRejections();
 
     this.badConditionSinceMs = null;
     this.goodConditionSinceMs = null;
@@ -653,6 +655,7 @@ export class PostureTracker {
     this.calibrationSamples = [];
     this.calibrationElapsedMs = 0;
     this.calibrationError = null;
+    this.calibrationRejectionCounts = this.#emptyCalibrationRejections();
     this.activeReasons = [];
     this.triggerReasons = [];
     this.lookingAway = false;
@@ -688,6 +691,7 @@ export class PostureTracker {
     this.calibrationSamples = [];
     this.calibrationError = null;
     this.calibrationElapsedMs = 0;
+    this.calibrationRejectionCounts = this.#emptyCalibrationRejections();
     this.activeReasons = [];
     this.triggerReasons = [];
     this.lookingAway = false;
@@ -757,10 +761,73 @@ export class PostureTracker {
     };
   }
 
+  #emptyCalibrationRejections() {
+    return {
+      shouldersHidden: 0,
+      earsHidden: 0,
+      headTurned: 0,
+      shouldersTilted: 0,
+      noPose: 0,
+    };
+  }
+
+  #getTopCalibrationRejection() {
+    const entries = [
+      ["shoulders hidden", this.calibrationRejectionCounts.shouldersHidden],
+      ["ears hidden", this.calibrationRejectionCounts.earsHidden],
+      ["head turned", this.calibrationRejectionCounts.headTurned],
+      ["shoulders tilted", this.calibrationRejectionCounts.shouldersTilted],
+      ["no pose detected", this.calibrationRejectionCounts.noPose],
+    ];
+    let topReason = null;
+    let topCount = 0;
+    for (const [label, count] of entries) {
+      if (count > topCount) {
+        topReason = label;
+        topCount = count;
+      }
+    }
+    return { topReason, topCount };
+  }
+
+  #classifyCalibrationFrame(landmarks, evaluation) {
+    if (!landmarks) {
+      return { valid: false, reasonKey: "noPose" };
+    }
+
+    const lmNose = landmarks[LANDMARK_INDEX.NOSE];
+    const lmEarL = landmarks[LANDMARK_INDEX.LEFT_EAR];
+    const lmEarR = landmarks[LANDMARK_INDEX.RIGHT_EAR];
+
+    if (
+      !isLandmarkVisibleInFrame(lmEarL) ||
+      !isLandmarkVisibleInFrame(lmEarR) ||
+      evaluation.noSignalReason === "Invalid ear geometry"
+    ) {
+      return { valid: false, reasonKey: "earsHidden" };
+    }
+
+    if (!isLandmarkVisibleInFrame(lmNose) || evaluation.lookingAway) {
+      return { valid: false, reasonKey: "headTurned" };
+    }
+
+    if (!evaluation.hasShoulders) {
+      return { valid: false, reasonKey: "shouldersHidden" };
+    }
+
+    if (Math.abs(evaluation.metrics.T) > CALIBRATION_MAX_T_DEG) {
+      return { valid: false, reasonKey: "shouldersTilted" };
+    }
+
+    return { valid: true, reasonKey: null };
+  }
+
   #finishCalibration() {
     const count = this.calibrationSamples.length;
+    const { topReason } = this.#getTopCalibrationRejection();
     if (count < CALIBRATION_MIN_FRAMES) {
-      this.calibrationError = `Calibration failed: collected ${count} valid frames (need at least ${CALIBRATION_MIN_FRAMES}). Sit upright with |T| < 5° and retry.`;
+      const elapsedSec = (this.calibrationElapsedMs / 1000).toFixed(1);
+      this.calibrationError = `Calibration failed after ${elapsedSec}s: collected ${count}/${CALIBRATION_MIN_FRAMES} valid frames (need at least ${CALIBRATION_MIN_FRAMES} within ${(CALIBRATION_TIMEOUT_MS / 1000).toFixed(0)}s).`;
       this.state = "UNCALIBRATED";
       return;
     }
@@ -971,24 +1038,28 @@ export class PostureTracker {
 
     if (this.state === "CALIBRATING") {
       this.calibrationElapsedMs = Math.max(0, nowMs - this.calibrationStartMs);
-      const validCalibrationFrame =
-        evaluation.status === "OK" &&
-        evaluation.hasShoulders &&
-        !evaluation.lookingAway &&
-        Math.abs(evaluation.metrics.T) < CALIBRATION_MAX_T_DEG;
+      const check = this.#classifyCalibrationFrame(landmarks, evaluation);
 
       if (evaluation.status === "OK") {
         this.signal = "OK";
         this.noSignalReason = null;
-        if (validCalibrationFrame) {
-          this.calibrationSamples.push(evaluation.metrics);
-        }
       } else {
         this.signal = "NO SIGNAL";
         this.noSignalReason = evaluation.noSignalReason;
       }
 
-      if (this.calibrationElapsedMs >= CALIBRATION_DURATION_MS) {
+      if (check.valid) {
+        this.calibrationSamples.push(evaluation.metrics);
+      } else if (check.reasonKey) {
+        this.calibrationRejectionCounts[check.reasonKey] += 1;
+      }
+
+      const reachedMinRequirements =
+        this.calibrationElapsedMs >= CALIBRATION_DURATION_MS &&
+        this.calibrationSamples.length >= CALIBRATION_MIN_FRAMES;
+      const reachedTimeout = this.calibrationElapsedMs >= CALIBRATION_TIMEOUT_MS;
+
+      if (reachedMinRequirements || reachedTimeout) {
         this.#finishCalibration();
       }
       return {
@@ -1216,7 +1287,19 @@ export class PostureTracker {
       baseline: this.baseline,
       calibration: {
         elapsedMs: this.calibrationElapsedMs,
+        minDurationMs: CALIBRATION_DURATION_MS,
+        timeoutMs: CALIBRATION_TIMEOUT_MS,
         frameCount: this.calibrationSamples.length,
+        minFrames: CALIBRATION_MIN_FRAMES,
+        rejectedFrames:
+          this.calibrationRejectionCounts.shouldersHidden +
+          this.calibrationRejectionCounts.earsHidden +
+          this.calibrationRejectionCounts.headTurned +
+          this.calibrationRejectionCounts.shouldersTilted +
+          this.calibrationRejectionCounts.noPose,
+        rejectionCounts: { ...this.calibrationRejectionCounts },
+        topRejectionReason: this.#getTopCalibrationRejection().topReason,
+        topRejectionCount: this.#getTopCalibrationRejection().topCount,
         error: this.calibrationError,
       },
       badHoldMs: this.badHoldMs,

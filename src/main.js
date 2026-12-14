@@ -101,6 +101,8 @@ let lastObjectDetectMs = null;
 let coolantFlushUntilMs = 0;
 let replayActive = false;
 let debugVisible = false;
+let frameTimestampsMs = [];
+let currentFps = 0;
 
 function hideAllScreens() {
   loadingScreenEl.classList.add("hidden");
@@ -460,11 +462,15 @@ function renderUI(
     statusBadgeEl.textContent = "MISSION FAILED";
     statusBadgeEl.classList.add("status-bad");
   } else if (snapshot.state === "CALIBRATING") {
-    const remaining = Math.max(
-      0,
-      (CALIBRATION_DURATION_MS - snapshot.calibration.elapsedMs) / 1000,
-    );
-    statusBadgeEl.textContent = `CALIBRATING ${remaining.toFixed(1)}s`;
+    const { elapsedMs, minDurationMs, timeoutMs, frameCount, minFrames } =
+      snapshot.calibration;
+    if (elapsedMs < minDurationMs) {
+      const remaining = Math.max(0, (minDurationMs - elapsedMs) / 1000);
+      statusBadgeEl.textContent = `CALIBRATING ${remaining.toFixed(1)}s`;
+    } else {
+      const timeoutLeft = Math.max(0, (timeoutMs - elapsedMs) / 1000);
+      statusBadgeEl.textContent = `CALIBRATING ${frameCount}/${minFrames}f (${timeoutLeft.toFixed(1)}s)`;
+    }
     statusBadgeEl.classList.add("status-warn");
   } else if (snapshot.state === "UNCALIBRATED") {
     statusBadgeEl.textContent = "STANDBY";
@@ -503,15 +509,30 @@ function renderUI(
   startOverlayEl.classList.toggle("hidden", !showStartOverlay);
 
   if (snapshot.state === "CALIBRATING") {
-    const remaining = Math.max(
-      0,
-      (CALIBRATION_DURATION_MS - snapshot.calibration.elapsedMs) / 1000,
-    );
+    const {
+      elapsedMs,
+      minDurationMs,
+      timeoutMs,
+      frameCount,
+      minFrames,
+      topRejectionReason,
+      topRejectionCount,
+    } = snapshot.calibration;
+    const fpsText = `${Math.round(currentFps)} FPS`;
+    const topReasonText = topRejectionReason
+      ? `${topRejectionReason} (${topRejectionCount})`
+      : "none";
     calibrateBtnEl.disabled = true;
-    calibrateBtnEl.textContent = `Calibrating… ${remaining.toFixed(1)}s`;
+    if (elapsedMs < minDurationMs) {
+      const remaining = Math.max(0, (minDurationMs - elapsedMs) / 1000);
+      calibrateBtnEl.textContent = `Calibrating… ${remaining.toFixed(1)}s`;
+    } else {
+      const timeoutLeft = Math.max(0, (timeoutMs - elapsedMs) / 1000);
+      calibrateBtnEl.textContent = `Collecting frames… ${frameCount}/${minFrames} (${timeoutLeft.toFixed(1)}s left)`;
+    }
     step2El.className = "step-item step-active";
     step3El.className = "step-item";
-    calibFeedbackEl.textContent = `Hold upright with level shoulders… ${snapshot.calibration.frameCount}/30+ valid frames`;
+    calibFeedbackEl.textContent = `Hold upright (|T| <= 10°): ${frameCount}/${minFrames}+ valid frames • ${(elapsedMs / 1000).toFixed(1)}s / ${(timeoutMs / 1000).toFixed(0)}s • ${fpsText} • Top reason: ${topReasonText}`;
     calibFeedbackEl.className = "calib-feedback";
   } else if (snapshot.state === "UNCALIBRATED") {
     calibrateBtnEl.disabled = false;
@@ -519,7 +540,11 @@ function renderUI(
     step2El.className = "step-item step-active";
     step3El.className = "step-item";
     if (snapshot.calibration.error) {
-      calibFeedbackEl.textContent = snapshot.calibration.error;
+      const fpsText = `${Math.round(currentFps)} FPS`;
+      const topReasonText = snapshot.calibration.topRejectionReason
+        ? `${snapshot.calibration.topRejectionReason} (${snapshot.calibration.topRejectionCount})`
+        : "none";
+      calibFeedbackEl.textContent = `${snapshot.calibration.error} • ${fpsText} • Top reason: ${topReasonText}`;
       calibFeedbackEl.className = "calib-feedback is-error";
     } else {
       calibFeedbackEl.className = "calib-feedback hidden";
@@ -550,6 +575,7 @@ function renderUI(
     <div class="debug-section">
       <div class="debug-section-title">Game & Audio</div>
       <div class="debug-row"><span>Mode / Hold</span><span>${escapeHtml(snapshot.mode)} (${(snapshot.badHoldLimitMs / 1000).toFixed(0)}s)</span></div>
+      <div class="debug-row"><span>FPS</span><span>${currentFps.toFixed(1)}</span></div>
       <div class="debug-row"><span>Status</span><span>${escapeHtml(snapshot.status)}</span></div>
       <div class="debug-row"><span>Pause Reason</span><span>${escapeHtml(snapshot.pauseReason || (snapshot.lookingAway ? "Looking away" : "None"))}</span></div>
       <div class="debug-row"><span>Shield / Hull</span><span>${shieldVal.toFixed(1)} / ${hullVal.toFixed(1)}</span></div>
@@ -632,11 +658,31 @@ function stopLoopAndStream() {
   videoEl.srcObject = null;
   lastVideoTime = -1;
   lastObjectDetectMs = null;
+  frameTimestampsMs = [];
+  currentFps = 0;
+}
+
+function updateFpsMetric(safeTs) {
+  frameTimestampsMs.push(safeTs);
+  while (
+    frameTimestampsMs.length > 0 &&
+    safeTs - frameTimestampsMs[0] > 1000
+  ) {
+    frameTimestampsMs.shift();
+  }
+  if (frameTimestampsMs.length >= 2) {
+    const spanMs = safeTs - frameTimestampsMs[0];
+    currentFps =
+      spanMs > 0 ? ((frameTimestampsMs.length - 1) * 1000) / spanMs : 0;
+  } else {
+    currentFps = 0;
+  }
 }
 
 function processVideoFrame(timestampMs) {
   const safeTs = timestampMs > lastTimestampMs ? timestampMs : lastTimestampMs + 1;
   lastTimestampMs = safeTs;
+  updateFpsMetric(safeTs);
 
   syncCanvasToVideo();
 
@@ -667,9 +713,11 @@ function processVideoFrame(timestampMs) {
   );
 
   let drinkTriggeredThisFrame = false;
+  // Skip ObjectDetector during CALIBRATING to maximize pose/landmark frame rate.
   if (
-    lastObjectDetectMs === null ||
-    safeTs - lastObjectDetectMs >= OBJECT_DETECT_INTERVAL_MS
+    postureTracker.state !== "CALIBRATING" &&
+    (lastObjectDetectMs === null ||
+      safeTs - lastObjectDetectMs >= OBJECT_DETECT_INTERVAL_MS)
   ) {
     lastObjectDetectMs = safeTs;
     const objectResult = objectDetector.detectForVideo(videoEl, safeTs);
@@ -782,6 +830,8 @@ function handleRestart() {
   blinkTracker.reset();
   lastObjectDetectMs = null;
   coolantFlushUntilMs = 0;
+  frameTimestampsMs = [];
+  currentFps = 0;
   const snapshot = postureTracker.restart();
   renderUI(snapshot);
 }
@@ -870,6 +920,8 @@ if (import.meta.env.DEV) {
         blinkTracker.reset();
         lastObjectDetectMs = null;
         coolantFlushUntilMs = 0;
+        frameTimestampsMs = [];
+        currentFps = 0;
         const snap = keepBaseline
           ? postureTracker.resetRunKeepingBaseline()
           : postureTracker.restart();
