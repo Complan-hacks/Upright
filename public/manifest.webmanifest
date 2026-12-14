@@ -1,12 +1,12 @@
 {
-  "name": "Upright — Cockpit Posture & Hydration",
+  "name": "Upright — Turn Sitting Chores Into a Game",
   "short_name": "Upright",
-  "description": "Turn sitting chores into a game. On-device webcam posture, hydration, and eye-rest mech cockpit.",
+  "description": "Sit well, drink water, and rest your eyes to help your 3D desk buddy thrive—completely on your device.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#070b12",
-  "theme_color": "#070b12",
+  "background_color": "#f8f8f6",
+  "theme_color": "#f8f8f6",
   "icons": [
     {
       "src": "./icons/icon-192.png",

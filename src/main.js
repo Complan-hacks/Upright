@@ -1,3 +1,11 @@
+import "@fontsource/instrument-serif/400.css";
+import "@fontsource/instrument-serif/400-italic.css";
+import "@fontsource/instrument-sans/400.css";
+import "@fontsource/instrument-sans/500.css";
+import "@fontsource/instrument-sans/600.css";
+import "@fontsource/instrument-sans/700.css";
+import "@fontsource/jetbrains-mono/400.css";
+import "@fontsource/jetbrains-mono/500.css";
 import "./style.css";
 import {
   FaceLandmarker,
@@ -38,6 +46,7 @@ import {
   resolveHealthMood,
 } from "./buddy.js";
 import { Bot3DController } from "./buddy-3d.js";
+import { createHomeAnimations } from "./home-animations.js";
 
 const WASM_BASE_PATH = "./wasm";
 const POSE_MODEL_PATH = "./models/pose_landmarker_lite.task";
@@ -45,11 +54,11 @@ const OBJECT_MODEL_PATH = "./models/efficientdet_lite0.tflite";
 const FACE_MODEL_PATH = "./models/face_landmarker.task";
 
 const TRACKED_POINTS = [
-  { index: LANDMARK_INDEX.NOSE, label: "Nose", color: "#38bdf8" },
-  { index: LANDMARK_INDEX.LEFT_EAR, label: "L Ear", color: "#a78bfa" },
-  { index: LANDMARK_INDEX.RIGHT_EAR, label: "R Ear", color: "#a78bfa" },
-  { index: LANDMARK_INDEX.LEFT_SHOULDER, label: "L Shoulder", color: "#38bdf8" },
-  { index: LANDMARK_INDEX.RIGHT_SHOULDER, label: "R Shoulder", color: "#38bdf8" },
+  { index: LANDMARK_INDEX.NOSE, label: "Nose", color: "#4d7656" },
+  { index: LANDMARK_INDEX.LEFT_EAR, label: "L Ear", color: "#f8f8f6" },
+  { index: LANDMARK_INDEX.RIGHT_EAR, label: "R Ear", color: "#f8f8f6" },
+  { index: LANDMARK_INDEX.LEFT_SHOULDER, label: "L Shoulder", color: "#4d7656" },
+  { index: LANDMARK_INDEX.RIGHT_SHOULDER, label: "R Shoulder", color: "#4d7656" },
 ];
 
 const MIN_DRAW_VISIBILITY = 0.6;
@@ -71,11 +80,15 @@ const pageViews = new Map(
 const navXpPillEl = document.getElementById("nav-xp-pill");
 const installPwaBtnEl = document.getElementById("install-pwa-btn");
 
-// Home Hero Demo
+// Home Hero Demo & Canvas Animations
 const heroDemoBadgeEl = document.getElementById("hero-demo-badge");
 const heroBuddyMountEl = document.getElementById("hero-buddy-mount");
 const heroBuddySpeechEl = document.getElementById("hero-buddy-speech");
 const homeStartBtnEl = document.getElementById("home-start-btn");
+const heroChangingWordEl = document.getElementById("hero-changing-word");
+const heroSphereCanvasEl = document.getElementById("hero-sphere-canvas");
+const footerWaveCanvasEl = document.getElementById("footer-wave-canvas");
+const ctaTetraCanvasEl = document.getElementById("cta-tetra-canvas");
 
 // Shared Media Elements
 const sharedMediaStageEl = document.getElementById("shared-media-stage");
@@ -128,6 +141,7 @@ const floatingXpLayerEl = document.getElementById("floating-xp-layer");
 const missionBuddySpeechEl = document.getElementById("mission-buddy-speech");
 const missionXpReadoutEl = document.getElementById("mission-xp-readout");
 const missionXpBarEl = document.getElementById("mission-xp-bar");
+const missionStatusLineEl = document.getElementById("mission-status-line");
 const goalStatusTextEl = document.getElementById("goal-status-text");
 const goalLabelEl = document.getElementById("goal-label");
 const goalUprightReadoutEl = document.getElementById("goal-upright-readout");
@@ -188,6 +202,11 @@ const sessionStats = new SessionStatsTracker();
 const buddySpeech = new BuddySpeechController();
 const reactionTracker = new BotReactionTracker();
 const bot3d = new Bot3DController();
+const homeAnimations = createHomeAnimations({
+  sphereCanvas: heroSphereCanvasEl,
+  waveCanvas: footerWaveCanvasEl,
+  tetraCanvas: ctaTetraCanvasEl,
+});
 
 const initialSettings = settingsStore.get();
 progression.setMode(initialSettings.mode);
@@ -239,13 +258,13 @@ let heroDemoTimerId = null;
 let heroDemoIndex = 0;
 
 const HERO_DEMO_SEQUENCE = [
-  { state: BUDDY_STATES.HAPPY, label: "UPRIGHT", cls: "status-good", hull: 100, line: '"Spine aligned and feeling bright!"' },
-  { state: BUDDY_STATES.NERVOUS, label: "STRAIGHTEN UP", cls: "status-warn", hull: 92, line: '"Uh oh, spine is tipping—straighten up!"' },
-  { state: BUDDY_STATES.WORRIED, label: "HULL 70", cls: "status-warn", hull: 70, line: '"My armour took a few scuffs there."' },
-  { state: BUDDY_STATES.DIZZY, label: "HULL 15", cls: "status-bad", hull: 15, line: '"Whoa, everything is spinning a little!"' },
-  { state: BUDDY_STATES.DRINKING, label: "COOLANT FLUSH", cls: "status-good", hull: 95, line: '"Ahh, that\'s refreshing!"' },
-  { state: BUDDY_STATES.SLEEPY, label: "REST EYES", cls: "status-warn", hull: 95, line: '"Yawn… optics feel dry, blink a few times."' },
-  { state: BUDDY_STATES.LEVEL_UP, label: "LEVEL UP", cls: "status-good", hull: 100, line: '"Starlight upgrade! Check out the new gear!"' },
+  { state: BUDDY_STATES.HAPPY, label: "UPRIGHT", cls: "status-good", hull: 100, line: '"Sitting tall! Health is topping up!"' },
+  { state: BUDDY_STATES.NERVOUS, label: "STRAIGHTEN UP", cls: "status-warn", hull: 92, line: '"Careful, sit tall so Armour stays safe!"' },
+  { state: BUDDY_STATES.WORRIED, label: "HEALTH 70", cls: "status-warn", hull: 70, line: '"My armour took a few bumps there."' },
+  { state: BUDDY_STATES.DIZZY, label: "HEALTH 15", cls: "status-bad", hull: 15, line: '"Health is low. Sit back upright!"' },
+  { state: BUDDY_STATES.DRINKING, label: "DRINKING", cls: "status-good", hull: 95, line: '"Ahh, water refilled my armour!"' },
+  { state: BUDDY_STATES.SLEEPY, label: "REST EYES", cls: "status-warn", hull: 95, line: '"Yawn… blink a few times to rest your eyes."' },
+  { state: BUDDY_STATES.LEVEL_UP, label: "LEVEL UP", cls: "status-good", hull: 100, line: '"Level up! Check out the new gear!"' },
 ];
 
 // Utility formatting helpers
@@ -488,8 +507,8 @@ function drawLandmarks(landmarks, drinkSnapshot) {
     ctx.beginPath();
     ctx.arc(mx, my, drinkSnapshot.thresholdPx || 30, 0, Math.PI * 2);
     ctx.strokeStyle = drinkSnapshot.objectNearMouth
-      ? "rgba(56, 189, 248, 0.78)"
-      : "rgba(148, 163, 184, 0.22)";
+      ? "rgba(77, 118, 86, 0.9)"
+      : "rgba(248, 248, 246, 0.35)";
     ctx.lineWidth = 2;
     ctx.setLineDash([5, 4]);
     ctx.stroke();
@@ -500,13 +519,13 @@ function drawLandmarks(landmarks, drinkSnapshot) {
     const box = det.boundingBox;
     const mirroredX = width - (box.originX + box.width);
     ctx.save();
-    ctx.strokeStyle = drinkSnapshot.objectNearMouth ? "#38bdf8" : "#f59e0b";
+    ctx.strokeStyle = drinkSnapshot.objectNearMouth ? "#4d7656" : "#b45309";
     ctx.lineWidth = 2.5;
     ctx.strokeRect(mirroredX, box.originY, box.width, box.height);
     const label = `${det.categoryName} ${(det.score * 100).toFixed(0)}%`;
-    ctx.font = "700 12px system-ui, -apple-system, sans-serif";
-    ctx.fillStyle = "#eef4ff";
-    ctx.strokeStyle = "rgba(7, 11, 18, 0.9)";
+    ctx.font = "600 12px 'Instrument Sans', sans-serif";
+    ctx.fillStyle = "#f8f8f6";
+    ctx.strokeStyle = "rgba(23, 23, 21, 0.9)";
     ctx.lineWidth = 3;
     ctx.strokeText(label, mirroredX + 4, Math.max(14, box.originY - 6));
     ctx.fillText(label, mirroredX + 4, Math.max(14, box.originY - 6));
@@ -528,7 +547,7 @@ function drawLandmarks(landmarks, drinkSnapshot) {
     ctx.beginPath();
     ctx.moveTo(p1.x, p1.y);
     ctx.lineTo(p2.x, p2.y);
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
+    ctx.strokeStyle = "rgba(77, 118, 86, 0.85)";
     ctx.lineWidth = 3;
     ctx.stroke();
     ctx.restore();
@@ -543,7 +562,7 @@ function drawLandmarks(landmarks, drinkSnapshot) {
     ctx.beginPath();
     ctx.moveTo(p1.x, p1.y);
     ctx.lineTo(p2.x, p2.y);
-    ctx.strokeStyle = "rgba(167, 139, 250, 0.55)";
+    ctx.strokeStyle = "rgba(248, 248, 246, 0.65)";
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.restore();
@@ -559,7 +578,7 @@ function drawLandmarks(landmarks, drinkSnapshot) {
     ctx.fillStyle = point.color;
     ctx.fill();
     ctx.lineWidth = 2;
-    ctx.strokeStyle = "#070b12";
+    ctx.strokeStyle = "#171715";
     ctx.stroke();
     ctx.restore();
   }
@@ -725,7 +744,7 @@ function applySettingsToRuntime(settings) {
 function renderMissionHeaderChips() {
   const settings = settingsStore.get();
   missionModeChipEl.textContent =
-    settings.mode === "work" ? "WORK • 1x XP" : "DEMO • 10x XP";
+    settings.mode === "work" ? "WORK MODE" : "DEMO MODE";
   missionXpModeBadgeEl.textContent =
     settings.mode === "work" ? "Work 1x XP" : "Demo 10x XP";
   missionMuteBtnEl.textContent = settings.soundEnabled ? "Sound: On" : "Sound: Muted";
@@ -928,6 +947,35 @@ function renderUI(
   } else if (snapshot.state === "BAD") {
     statusBadgeEl.textContent = "SLOUCHING";
     statusBadgeEl.classList.add("status-bad");
+  }
+
+  if (missionStatusLineEl) {
+    if (snapshot.state === "MISSION_FAILED") {
+      missionStatusLineEl.textContent = "Health reached 0. Take a short break and restart when ready.";
+    } else if (manualPaused) {
+      missionStatusLineEl.textContent = "Paused. Click Resume whenever you are ready to continue.";
+    } else if (isNoSignal) {
+      missionStatusLineEl.textContent = "Move back into camera view with both face and shoulders visible.";
+    } else if (snapshot.settling) {
+      missionStatusLineEl.textContent = "Welcome back — settling your posture check now.";
+    } else if (snapshot.damagePaused) {
+      missionStatusLineEl.textContent = snapshot.pauseReason
+        ? `Health & Armour paused while ${snapshot.pauseReason.toLowerCase()}.`
+        : "Health & Armour paused while moving.";
+    } else if (snapshot.lookingAway) {
+      missionStatusLineEl.textContent =
+        snapshot.state === "BAD"
+          ? "Sit upright and face forward to stop losing Health and Armour."
+          : "Face the camera again to keep healing Health and earning XP.";
+    } else if (snapshot.straightenUp) {
+      missionStatusLineEl.textContent = "Warning: sit tall now before Armour starts draining.";
+    } else if (snapshot.state === "BAD") {
+      missionStatusLineEl.textContent = "Slouching — straighten up or take a sip of water to refill Armour.";
+    } else if (blinkSnapshot.warn && settings.eyeRemindersEnabled) {
+      missionStatusLineEl.textContent = "Sit tall — blink gently a few times to rest your eyes.";
+    } else {
+      missionStatusLineEl.textContent = "Sitting tall — Health restores slowly and XP is building.";
+    }
   }
 
   // 3D Bot Companion & Unified Speech Bubble
@@ -1145,7 +1193,7 @@ function renderHistoryPage() {
         const x = Math.round(idx * step + 2);
         const bw = Math.max(8, Math.round(step - 4));
         const y = h - barH - 2;
-        const fill = pct >= 70 ? "#38bdf8" : pct >= 45 ? "#f59e0b" : "#ef4444";
+        const fill = pct >= 70 ? "#2f6f44" : pct >= 45 ? "#b45309" : "#b91c1c";
         return `<rect x="${x}" y="${y}" width="${bw}" height="${barH}" rx="2" fill="${fill}" />`;
       })
       .join("");
@@ -1212,22 +1260,57 @@ function updateHeroDemo(stepIdx = heroDemoIndex) {
   }
 }
 
+const HERO_WORDS = ["grow", "win", "level up"];
+let heroWordTimerId = null;
+let heroWordIndex = 0;
+
+function renderHeroChangingWord(word, animate = true) {
+  if (!heroChangingWordEl) return;
+  if (!animate) {
+    heroChangingWordEl.textContent = word;
+    return;
+  }
+  heroChangingWordEl.innerHTML = [...word]
+    .map(
+      (ch, i) =>
+        `<span class="hero-char" style="animation-delay:${i * 50}ms">${
+          ch === " " ? "&nbsp;" : escapeHtml(ch)
+        }</span>`,
+    )
+    .join("");
+}
+
 function startHeroDemo() {
   stopHeroDemo();
   updateHeroDemo(0);
-  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+  const reducedMotion = Boolean(
+    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches,
+  );
+  renderHeroChangingWord(HERO_WORDS[0], !reducedMotion);
+  if (reducedMotion) {
     return;
   }
   heroDemoTimerId = setInterval(() => {
+    if (document.hidden || currentRoute !== "home") return;
     heroDemoIndex = (heroDemoIndex + 1) % HERO_DEMO_SEQUENCE.length;
     updateHeroDemo(heroDemoIndex);
   }, 2600);
+  heroWordIndex = 0;
+  heroWordTimerId = setInterval(() => {
+    if (document.hidden || currentRoute !== "home") return;
+    heroWordIndex = (heroWordIndex + 1) % HERO_WORDS.length;
+    renderHeroChangingWord(HERO_WORDS[heroWordIndex], true);
+  }, 2500);
 }
 
 function stopHeroDemo() {
   if (heroDemoTimerId !== null) {
     clearInterval(heroDemoTimerId);
     heroDemoTimerId = null;
+  }
+  if (heroWordTimerId !== null) {
+    clearInterval(heroWordTimerId);
+    heroWordTimerId = null;
   }
 }
 
@@ -1412,7 +1495,7 @@ function processVideoFrame(timestampMs) {
     if (xpResult.leveledUp) {
       levelUpUntilMs = safeTs + 2500;
       buddySpeech.announce(
-        `Level ${xpResult.newLevel} unlocked! Thanks for taking care of us!`,
+        `Level ${xpResult.level} unlocked! Thanks for taking care of us!`,
         BUDDY_STATES.LEVEL_UP,
         safeTs,
       );
@@ -1560,6 +1643,8 @@ function handleRouteChange() {
   currentRoute = route;
   clearConfirmPending = false;
   clearHistoryBtnEl.textContent = "Clear Data";
+  primaryNavEl.classList.remove("is-open");
+  mobileMenuBtnEl?.setAttribute("aria-expanded", "false");
 
   // Unified Start link targets Mission when active, otherwise Setup
   const startHref = postureTracker.baseline ? "#/mission" : "#/setup";
@@ -1575,6 +1660,7 @@ function handleRouteChange() {
     const isActive =
       linkRoute === route ||
       (linkRoute === "start" && (route === "setup" || route === "mission"));
+    link.classList.toggle("is-active", isActive);
     if (isActive) {
       link.setAttribute("aria-current", "page");
     } else {
@@ -1598,8 +1684,10 @@ function handleRouteChange() {
   }
 
   if (route === "home") {
+    homeAnimations.setRouteActive(true);
     startHeroDemo();
   } else {
+    homeAnimations.setRouteActive(false);
     stopHeroDemo();
   }
 
@@ -1714,6 +1802,49 @@ mobileMenuBtnEl?.addEventListener("click", () => {
   const open = primaryNavEl.classList.toggle("is-open");
   mobileMenuBtnEl.setAttribute("aria-expanded", String(open));
 });
+
+const HOME_STEP_DETAILS = [
+  {
+    tag: "STEP I · CALIBRATE",
+    title: "Sit straight for 3 seconds.",
+    body: "Allow camera access in Setup, line up your face and shoulders inside the frame, and click Calibrate. Your personal baseline locks in cleanly before the mission starts.",
+    status: "On-device camera check",
+  },
+  {
+    tag: "STEP II · PLAY",
+    title: "Your habits power your buddy.",
+    body: "Sit upright to heal Health, lift a cup or bottle to refill Armour back to 100, and blink regularly to keep your buddy bright and rested.",
+    status: "Live posture, water & eye care",
+  },
+  {
+    tag: "STEP III · LEVEL UP",
+    title: "Win missions and earn upgrades.",
+    body: "Meet your upright and hydration goal to trigger Victory, stack XP across sessions, and unlock new visible mech parts up to Level 5.",
+    status: "Progress saved on your device",
+  },
+];
+
+const processSteps = [...document.querySelectorAll(".process .step[data-step]")];
+const stepPreviewTagEl = document.getElementById("step-preview-tag");
+const stepPreviewTitleEl = document.getElementById("step-preview-title");
+const stepPreviewBodyEl = document.getElementById("step-preview-body");
+const stepPreviewStatusEl = document.getElementById("step-preview-status");
+for (const btn of processSteps) {
+  btn.addEventListener("click", () => {
+    const idx = Number(btn.dataset.step) || 0;
+    const item = HOME_STEP_DETAILS[idx];
+    if (!item) return;
+    processSteps.forEach((b, i) => {
+      const active = i === idx;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", String(active));
+    });
+    if (stepPreviewTagEl) stepPreviewTagEl.textContent = item.tag;
+    if (stepPreviewTitleEl) stepPreviewTitleEl.textContent = item.title;
+    if (stepPreviewBodyEl) stepPreviewBodyEl.textContent = item.body;
+    if (stepPreviewStatusEl) stepPreviewStatusEl.textContent = item.status;
+  });
+}
 
 clearHistoryBtnEl.addEventListener("click", () => {
   if (!clearConfirmPending) {

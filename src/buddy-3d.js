@@ -11,9 +11,9 @@ function createGroundShadowTexture() {
   canvas.height = 128;
   const g = canvas.getContext("2d");
   const grad = g.createRadialGradient(64, 64, 6, 64, 64, 62);
-  grad.addColorStop(0, "rgba(2, 6, 14, 0.62)");
-  grad.addColorStop(0.55, "rgba(2, 6, 14, 0.26)");
-  grad.addColorStop(1, "rgba(2, 6, 14, 0)");
+  grad.addColorStop(0, "rgba(23, 23, 21, 0.34)");
+  grad.addColorStop(0.55, "rgba(23, 23, 21, 0.14)");
+  grad.addColorStop(1, "rgba(23, 23, 21, 0)");
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 128);
   const tex = new THREE.CanvasTexture(canvas);
@@ -109,6 +109,7 @@ export class Bot3DController {
     if (!containerEl) return;
     if (this.mountEl === containerEl && (this.renderer || this.webglFailed)) {
       this.resize();
+      this.setActive(true);
       return;
     }
     this.mountEl = containerEl;
@@ -222,43 +223,43 @@ export class Bot3DController {
       camera.position.set(0, 1.18, 4.15);
       camera.lookAt(0, 1.04, 0);
 
-      // Soft cockpit lighting
-      const hemi = new THREE.HemisphereLight(0xf1f7ff, 0x17253d, 1.35);
+      // Soft warm studio lighting for light paper backdrop
+      const hemi = new THREE.HemisphereLight(0xffffff, 0xc7c6be, 1.45);
       scene.add(hemi);
 
-      const key = new THREE.DirectionalLight(0xffffff, 1.25);
-      key.position.set(2.2, 3.6, 3.2);
+      const key = new THREE.DirectionalLight(0xfffdf8, 1.35);
+      key.position.set(2.4, 3.8, 3.2);
       scene.add(key);
 
-      const rim = new THREE.PointLight(0x38bdf8, 0.95, 7);
+      const rim = new THREE.PointLight(0x4d7656, 0.75, 7);
       rim.position.set(-2.0, 2.0, -1.6);
       scene.add(rim);
 
-      // Materials: glossy soft-white shell, single cyan accent, dark visor, dark joints
+      // Materials: glossy warm-white shell, upright sage accent, dark visor, graphite joints
       const shellMat = new THREE.MeshPhysicalMaterial({
-        color: 0xf3f7fc,
-        roughness: 0.22,
-        metalness: 0.06,
-        clearcoat: 0.72,
-        clearcoatRoughness: 0.16,
+        color: 0xf6f6f2,
+        roughness: 0.24,
+        metalness: 0.05,
+        clearcoat: 0.68,
+        clearcoatRoughness: 0.18,
       });
       const accentMat = new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        emissive: 0x0ea5e9,
-        emissiveIntensity: 0.5,
-        roughness: 0.28,
-        metalness: 0.2,
+        color: 0x4d7656,
+        emissive: 0x2f6f44,
+        emissiveIntensity: 0.35,
+        roughness: 0.3,
+        metalness: 0.18,
       });
       const darkJointMat = new THREE.MeshStandardMaterial({
-        color: 0x26354d,
-        roughness: 0.45,
-        metalness: 0.35,
+        color: 0x262623,
+        roughness: 0.48,
+        metalness: 0.3,
       });
       const visorMat = new THREE.MeshPhysicalMaterial({
-        color: 0x090f1a,
-        roughness: 0.14,
-        metalness: 0.22,
-        clearcoat: 0.85,
+        color: 0x171715,
+        roughness: 0.16,
+        metalness: 0.18,
+        clearcoat: 0.82,
       });
 
       // Ground contact shadow

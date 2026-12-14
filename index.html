@@ -3,20 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#070b12" />
+    <meta name="theme-color" content="#f8f8f6" />
     <meta
       name="description"
-      content="Turn sitting chores into a game. Protect your 3D bot buddy by sitting tall, drinking water, and resting your eyes—all on your own device."
+      content="Sit well. Your buddy thrives. Keep your posture tall, drink water, and rest your eyes—all directly on your own device."
     />
-    <meta property="og:title" content="Upright — Turn Sitting Chores Into a Game" />
+    <meta property="og:title" content="Upright — Sit Well. Your Buddy Thrives." />
     <meta
       property="og:description"
-      content="Sit upright, drink water, and blink to keep your 3D bot happy and unlock new parts. Video never leaves your device."
+      content="Stay upright, drink water, and blink often to protect your 3D desk buddy. Video never leaves your device."
     />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="./og-preview.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <title>Upright — Turn Sitting Chores Into a Game</title>
+    <title>Upright — Sit Well. Your Buddy Thrives.</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
@@ -26,41 +26,36 @@
 
     <div class="app-shell">
       <header class="site-header">
-        <div class="header-inner">
+        <div class="wrap nav">
           <a class="brand" href="#/">
-            <span class="brand-mark" aria-hidden="true"></span>
-            <span>UPRIGHT</span>
+            Upright<small>01</small>
           </a>
 
-          <div class="header-right">
-            <nav
-              id="primary-nav"
-              class="site-nav"
-              aria-label="Primary navigation"
-            >
-              <a class="nav-link" data-route="home" href="#/">Home</a>
-              <a class="nav-link" data-route="start" href="#/setup">Start</a>
-              <a class="nav-link" data-route="history" href="#/history">History</a>
-              <a class="nav-link" data-route="settings" href="#/settings">Settings</a>
-            </nav>
+          <nav id="primary-nav" class="site-nav" aria-label="Primary navigation">
+            <a class="nav-link" data-route="home" href="#/">Home</a>
+            <a class="nav-link" data-route="start" href="#/setup">Start</a>
+            <a class="nav-link" data-route="history" href="#/history">History</a>
+            <a class="nav-link" data-route="settings" href="#/settings">Settings</a>
+          </nav>
 
-            <div class="header-meta topbar-actions">
-              <div id="nav-xp-pill" class="nav-xp-pill" aria-live="polite">
-                LV 1 • 0 XP
-              </div>
-              <button id="install-pwa-btn" class="ctrl-btn hidden" type="button">
-                Install
-              </button>
-              <button
-                id="mobile-menu-btn"
-                class="ctrl-btn mobile-menu-btn"
-                type="button"
-                aria-expanded="false"
-                aria-controls="primary-nav"
-              >
-                Menu
-              </button>
-            </div>
+          <div class="header-actions topbar-actions">
+            <span id="nav-xp-pill" class="nav-xp-pill mono" aria-live="polite">
+              LV 1 &middot; 0 XP
+            </span>
+            <button id="install-pwa-btn" class="pill ctrl-btn hidden" type="button">
+              Install
+            </button>
+            <a class="pill dark nav-cta" href="#/setup">Start</a>
+            <button
+              id="mobile-menu-btn"
+              class="menu-toggle"
+              type="button"
+              aria-expanded="false"
+              aria-controls="primary-nav"
+              aria-label="Open menu"
+            >
+              Menu
+            </button>
           </div>
         </div>
       </header>
@@ -68,186 +63,356 @@
       <main id="app-main" class="app-main" tabindex="-1">
         <!-- HOME PAGE -->
         <section id="page-home" class="page-view" data-page="home">
-          <div class="container">
-            <div class="hero-grid">
-              <div class="hero-demo-card hero-bot-featured">
-                <div class="demo-card-top">
-                  <span class="demo-label">YOUR DESK BUDDY</span>
-                  <span id="hero-demo-badge" class="status-badge status-good">HAPPY</span>
-                </div>
+          <!-- 1. Hero -->
+          <div class="hero">
+            <div class="hero-sphere-container hero-bot-featured">
+              <canvas
+                id="hero-sphere-canvas"
+                class="ascii-sphere-canvas"
+                aria-hidden="true"
+              ></canvas>
+              <div class="hero-buddy-foreground">
+                <span id="hero-demo-badge" class="status-badge status-good">UPRIGHT</span>
                 <p id="hero-buddy-speech" class="buddy-speech buddy-bubble-top">
-                  "Sitting tall! My health is topping up!"
+                  "Sitting tall! Health is topping up!"
                 </p>
                 <div id="hero-buddy-mount" class="buddy-stage buddy-hero-stage buddy-3d-stage"></div>
               </div>
-
-              <div class="hero-copy">
-                <p class="eyebrow">SIT BETTER WITHOUT TRYING HARDER</p>
-                <h1 class="hero-title">Turn sitting chores into a game.</h1>
-                <p class="hero-lead">
-                  Hours at a desk drain your back, water intake, and eyes without warning—Upright links a lively 3D bot directly to how you sit, drink, and blink.
-                </p>
-                <div class="hero-actions">
-                  <a class="primary-btn" id="home-start-btn" href="#/setup">Start Mission</a>
-                  <a class="ctrl-btn" href="#/history">Past Sessions</a>
-                </div>
-                <p class="privacy-inline">
-                  Your camera stays 100% on your device. No video is ever recorded or uploaded.
-                </p>
-              </div>
             </div>
 
-            <section class="home-section" aria-labelledby="how-heading">
-              <h2 id="how-heading" class="section-title">How It Works</h2>
-              <div class="steps-grid">
-                <article class="surface-card step-card">
-                  <div class="step-index">STEP 1</div>
-                  <h3>Check Camera &amp; Sit Tall</h3>
-                  <p>
-                    Open your camera, line up your face and shoulders in the frame, and sit straight for 3 seconds to start.
+            <div class="wrap hero-copy-wrap">
+              <div class="eyebrow">Posture, hydration &amp; eye care</div>
+              <h1 class="display hero-title">
+                <span class="hero-line">Sit well to</span>
+                <span class="hero-line">
+                  <span class="hero-word-wrap">
+                    <span id="hero-changing-word" class="hero-word-chars">grow</span>
+                    <span class="hero-word-underline" aria-hidden="true"></span>
+                  </span>
+                </span>
+              </h1>
+
+              <div class="hero-bottom">
+                <p class="hero-lead">
+                  Everyday sitting chores quietly drain your back, water intake, and eyes. Turn good posture, sipping water, and blinking into health and armour for your buddy—all on your own device.
+                </p>
+                <div class="hero-cta-col">
+                  <div class="hero-actions">
+                    <a class="pill dark arrow" id="home-start-btn" href="#/setup">Start</a>
+                    <a class="pill" href="#/history">History</a>
+                  </div>
+                  <p class="mono privacy-note-inline">
+                    Camera stays on your device. Zero accounts. Nothing uploaded.
                   </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <hr class="rule" />
+
+          <!-- 2. Numbered Rows: Posture, Water, Eyes -->
+          <section class="section" id="habits" aria-labelledby="habits-heading">
+            <div class="wrap">
+              <div class="section-heading-row">
+                <div>
+                  <div class="eyebrow">Daily habits</div>
+                  <h2 id="habits-heading" class="section-title">
+                    Three quiet habits.<br /><span class="muted">Clear visual feedback.</span>
+                  </h2>
+                </div>
+                <p class="section-intro">
+                  No nag notifications or complicated charts. Your desk companion reflects how you sit, drink, and blink in real time.
+                </p>
+              </div>
+
+              <div class="feature-list">
+                <article class="feature-row">
+                  <span class="feature-num">01</span>
+                  <div>
+                    <h3>Posture</h3>
+                    <p>
+                      Sit tall to restore 1 Health per second. Leaning in or slouching triggers a calm warning first, then drains Armour before touching Health.
+                    </p>
+                  </div>
+                  <div class="feature-art" aria-hidden="true">
+                    <div class="bars"><i></i><i></i><i></i><i></i><i></i></div>
+                  </div>
                 </article>
-                <article class="surface-card step-card">
-                  <div class="step-index">STEP 2</div>
-                  <h3>Protect Health &amp; Armour</h3>
-                  <p>
-                    Sitting tall heals your bot and earns XP. Slouching warns you first, then wears down Armour before Health.
-                  </p>
+
+                <article class="feature-row">
+                  <span class="feature-num">02</span>
+                  <div>
+                    <h3>Water</h3>
+                    <p>
+                      Lift your bottle or cup for a real sip to refill Armour back to 100 and add to your mission drink count. Drain pauses briefly while you drink.
+                    </p>
+                  </div>
+                  <div class="feature-art" aria-hidden="true">
+                    <svg class="habit-glyph" viewBox="0 0 64 64" fill="none">
+                      <circle cx="32" cy="34" r="22" stroke="currentColor" stroke-opacity="0.22" />
+                      <path d="M32 14 C23 26, 20 33, 20 39 A12 12 0 0 0 44 39 C44 33, 41 26, 32 14 Z" stroke="currentColor" stroke-width="1.5" />
+                    </svg>
+                  </div>
                 </article>
-                <article class="surface-card step-card">
-                  <div class="step-index">STEP 3</div>
-                  <h3>Drink, Blink &amp; Win Goals</h3>
-                  <p>
-                    Take a sip of water to refill Armour, rest your eyes when sleepy, complete the mission goal, and unlock new bot parts.
-                  </p>
+
+                <article class="feature-row">
+                  <span class="feature-num">03</span>
+                  <div>
+                    <h3>Eyes</h3>
+                    <p>
+                      Blink naturally to keep your eyes fresh. If you stare without blinking for too long, your buddy yawns and gently reminds you to rest your eyes.
+                    </p>
+                  </div>
+                  <div class="feature-art" aria-hidden="true">
+                    <svg class="habit-glyph" viewBox="0 0 64 64" fill="none">
+                      <path d="M8 32 C16 20, 48 20, 56 32 C48 44, 16 44, 8 32 Z" stroke="currentColor" stroke-width="1.5" />
+                      <circle cx="32" cy="32" r="7" stroke="currentColor" stroke-width="1.5" />
+                      <circle cx="32" cy="32" r="2.2" fill="currentColor" />
+                    </svg>
+                  </div>
                 </article>
               </div>
-            </section>
+            </div>
+          </section>
 
-            <section class="home-section" aria-labelledby="rewards-heading">
-              <h2 id="rewards-heading" class="section-title">Daily Habits &rarr; Bot Rewards</h2>
-              <div class="surface-card table-wrap">
-                <table class="reward-table reward-cards-mobile">
+          <!-- 3. Dark Section: Calibrate, Play, Level up -->
+          <section class="section process" id="how-it-works" aria-labelledby="process-heading">
+            <div class="wrap">
+              <div class="eyebrow">How it works</div>
+              <h2 id="process-heading" class="section-title">
+                Three steps.<br /><span class="muted">Zero setup friction.</span>
+              </h2>
+
+              <div class="process-grid">
+                <div class="steps" role="tablist" aria-label="How Upright works">
+                  <button class="step active" type="button" data-step="0" role="tab" aria-selected="true">
+                    <span class="roman">I</span>
+                    <span>
+                      <h3>Calibrate</h3>
+                      <p>Open your camera, check your framing against the posture guide, and sit upright for 3 seconds so Upright learns your personal baseline.</p>
+                    </span>
+                  </button>
+                  <button class="step" type="button" data-step="1" role="tab" aria-selected="false">
+                    <span class="roman">II</span>
+                    <span>
+                      <h3>Play</h3>
+                      <p>Work or study normally while your buddy celebrates tall posture, cheers every sip of water, and pauses fairly when you stretch or look away.</p>
+                    </span>
+                  </button>
+                  <button class="step" type="button" data-step="2" role="tab" aria-selected="false">
+                    <span class="roman">III</span>
+                    <span>
+                      <h3>Level up</h3>
+                      <p>Reach your mission goal to earn Victory, collect XP across sessions, and unlock visible new parts on your 3D buddy up to Level 5.</p>
+                    </span>
+                  </button>
+                </div>
+
+                <div class="dark-preview-card" aria-live="polite">
+                  <div class="dark-card-top">
+                    <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                    <span id="step-preview-tag" class="mono">STEP I &middot; CALIBRATE</span>
+                  </div>
+                  <div class="dark-card-body">
+                    <h3 id="step-preview-title" class="display">Sit straight for 3 seconds.</h3>
+                    <p id="step-preview-body">
+                      Allow camera access in Setup, line up your face and shoulders inside the frame, and click Calibrate. Your personal baseline locks in cleanly before the mission starts.
+                    </p>
+                  </div>
+                  <div class="dark-card-bottom">
+                    <span class="status-dot" aria-hidden="true"></span>
+                    <span id="step-preview-status" class="mono">On-device camera check</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 4. Chore -> Reward Table (cards on mobile) -->
+          <section class="section" id="rewards" aria-labelledby="rewards-heading">
+            <div class="wrap">
+              <div class="section-heading-row">
+                <div>
+                  <div class="eyebrow">Rewards</div>
+                  <h2 id="rewards-heading" class="section-title">Daily chores to bot rewards.</h2>
+                </div>
+                <p class="section-intro">
+                  Demo mode moves fast (3 s slouch delay, 30 s goal, 10x XP). Work mode paces for real sessions (15 s delay, 3-minute goal, 1x XP).
+                </p>
+              </div>
+
+              <div class="table-wrap">
+                <table id="reward-table" class="reward-table reward-cards-mobile">
                   <thead>
                     <tr>
                       <th>Habit</th>
-                      <th>How It Helps</th>
-                      <th>Reward (Demo 10x XP)</th>
+                      <th>Effect on Health &amp; Armour</th>
+                      <th>XP Reward (Demo 10x)</th>
                     </tr>
                   </thead>
                   <tbody>
                     <tr>
                       <td data-label="Habit">Sit upright</td>
-                      <td data-label="How It Helps">Repairs 1 Health per second when hurt</td>
-                      <td data-label="Reward">+1 XP / 10 s (+10 XP in Demo)</td>
+                      <td data-label="Effect on Health &amp; Armour">Restores 1 Health per second when hurt</td>
+                      <td data-label="XP Reward">+1 XP / 10 s (+10 XP in Demo)</td>
                     </tr>
                     <tr>
                       <td data-label="Habit">Drink water</td>
-                      <td data-label="How It Helps">Refills Armour back to 100 &amp; counts toward goal</td>
-                      <td data-label="Reward">+20 XP (+200 XP in Demo)</td>
+                      <td data-label="Effect on Health &amp; Armour">Refills Armour to 100 &amp; advances goal</td>
+                      <td data-label="XP Reward">+20 XP (+200 XP in Demo)</td>
                     </tr>
                     <tr>
                       <td data-label="Habit">Blink &amp; rest eyes</td>
-                      <td data-label="How It Helps">Clears sleepy eye alert (up to once every 5 min)</td>
-                      <td data-label="Reward">+5 XP (+50 XP in Demo)</td>
+                      <td data-label="Effect on Health &amp; Armour">Clears sleepy reminder (once per 5 min)</td>
+                      <td data-label="XP Reward">+5 XP (+50 XP in Demo)</td>
                     </tr>
                     <tr>
-                      <td data-label="Habit">Stretch, bend, or look away</td>
-                      <td data-label="How It Helps">Pauses drain briefly so normal movement feels fair</td>
-                      <td data-label="Reward">Keeps Health &amp; Armour safe</td>
+                      <td data-label="Habit">Stretch, bend, or glance away</td>
+                      <td data-label="Effect on Health &amp; Armour">Pauses drain briefly so movement feels fair</td>
+                      <td data-label="XP Reward">Protects Health &amp; Armour</td>
                     </tr>
                   </tbody>
                 </table>
               </div>
-            </section>
-
-            <section class="home-section" aria-labelledby="privacy-heading">
-              <div class="surface-card privacy-band">
-                <div>
-                  <h2 id="privacy-heading" class="section-title">Private on Your Device</h2>
-                  <p class="section-copy">
-                    Everything runs inside your browser with zero accounts or servers. Your camera turns off as soon as you leave Setup or Mission, and your history is saved only in your browser.
-                  </p>
-                </div>
-                <a class="ctrl-btn" href="#/settings">Mode &amp; Sound</a>
-              </div>
-            </section>
-
-            <section class="home-section" aria-labelledby="faq-heading">
-              <h2 id="faq-heading" class="section-title">Quick Questions</h2>
-              <div class="faq-list">
-                <details class="surface-card faq-item">
-                  <summary>Does any video leave my device?</summary>
-                  <p>
-                    Never. All posture and drink checks run inside your browser and no video is saved or sent anywhere.
-                  </p>
-                </details>
-                <details class="surface-card faq-item">
-                  <summary>What is the difference between Demo and Work mode?</summary>
-                  <p>
-                    Demo reacts fast (3 s slouch delay, 30 s mission goal, and 10x XP). Work gives you breathing room for real focus blocks (15 s slouch delay, 3-minute goal, standard 1x XP).
-                  </p>
-                </details>
-                <details class="surface-card faq-item">
-                  <summary>Can I use Upright offline?</summary>
-                  <p>
-                    Yes. You can install Upright like a regular app so it opens and works offline too.
-                  </p>
-                </details>
-              </div>
-            </section>
-
-            <div class="home-final-cta">
-              <a class="primary-btn" href="#/setup">Start Mission</a>
             </div>
-          </div>
+          </section>
+
+          <hr class="rule" />
+
+          <!-- 5. Privacy, Short FAQ, Final Button -->
+          <section class="section privacy-band" aria-labelledby="privacy-heading">
+            <div class="wrap split-editorial">
+              <div>
+                <div class="eyebrow">Privacy</div>
+                <h2 id="privacy-heading" class="section-title">Everything stays in your browser.</h2>
+                <p class="section-intro">
+                  No sign-ups, no cloud storage, and no recording. Your webcam closes automatically the moment you leave Setup or Mission, and session logs live only on your device.
+                </p>
+              </div>
+              <div class="privacy-cards">
+                <div class="editorial-card">
+                  <span class="mono">01 / LOCAL</span>
+                  <h3>Zero video uploads</h3>
+                  <p>Frames are checked directly on your device and discarded immediately.</p>
+                </div>
+                <div class="editorial-card">
+                  <span class="mono">02 / OFFLINE</span>
+                  <h3>Works without internet</h3>
+                  <p>Install Upright cleanly once and run sessions even offline.</p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="faq" aria-labelledby="faq-heading">
+            <div class="wrap faq-wrap">
+              <div>
+                <div class="eyebrow">Questions</div>
+                <h2 id="faq-heading" class="section-title">Short FAQ.</h2>
+              </div>
+
+              <div class="faq-list">
+                <details class="faq-item">
+                  <summary>Does my video ever leave my computer or phone?</summary>
+                  <p>No. Camera frames stay strictly inside your browser tab and are never saved or sent to any server.</p>
+                </details>
+                <details class="faq-item">
+                  <summary>What changes between Demo and Work mode?</summary>
+                  <p>Demo reacts in 3 seconds, sets a 30-second mission goal, and gives 10x XP. Work waits 15 seconds, uses a 3-minute goal, and gives standard 1x XP.</p>
+                </details>
+                <details class="faq-item">
+                  <summary>Why does Start open Setup before Mission?</summary>
+                  <p>Upright learns your upright baseline over 3 seconds first, so it never guesses your posture using someone else&apos;s height or camera angle.</p>
+                </details>
+              </div>
+            </div>
+          </section>
+
+          <section class="section cta-section">
+            <div class="wrap">
+              <div class="cta-box">
+                <div class="cta-corner-tr" aria-hidden="true"></div>
+                <div class="cta-corner-bl" aria-hidden="true"></div>
+                <div class="cta-flex">
+                  <div class="cta-copy">
+                    <div class="eyebrow">Ready</div>
+                    <h2 class="display">Protect your buddy today.</h2>
+                    <p>Two minutes to calibrate, a calmer back, and one fewer forgotten glass of water.</p>
+                    <div class="hero-actions">
+                      <a class="pill dark arrow" href="#/setup">Start</a>
+                      <a class="pill" href="#/settings">Mode &amp; Sound</a>
+                    </div>
+                  </div>
+                  <div class="cta-tetra-stage" aria-hidden="true">
+                    <canvas id="cta-tetra-canvas" class="ascii-canvas"></canvas>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <footer class="site-footer">
+            <div class="footer-wave-bg" aria-hidden="true">
+              <canvas id="footer-wave-canvas" class="ascii-canvas"></canvas>
+            </div>
+            <div class="wrap footer-row">
+              <div>
+                <a class="brand" href="#/">Upright</a>
+                <p class="muted footer-copy">Sit well. Drink water. Rest your eyes.</p>
+              </div>
+              <div class="footer-links">
+                <a href="#/">Home</a>
+                <a href="#/setup">Start</a>
+                <a href="#/history">History</a>
+                <a href="#/settings">Settings</a>
+              </div>
+              <span class="mono footer-status">
+                <i class="status-dot" aria-hidden="true"></i>
+                On-device only
+              </span>
+            </div>
+          </footer>
         </section>
 
-        <!-- SETUP PAGE (Unified Start Flow) -->
+        <!-- SETUP PAGE -->
         <section id="page-setup" class="page-view hidden" data-page="setup">
-          <div class="container setup-layout">
-            <div class="setup-header-row">
+          <div class="wrap subpage-wrap setup-layout">
+            <div class="subpage-header">
               <div>
-                <p class="eyebrow">START FLOW &bull; CAMERA &rarr; CALIBRATE &rarr; MISSION</p>
-                <h1 class="page-title">Get Ready to Sit Tall</h1>
+                <div class="eyebrow">Start flow &middot; Camera &rarr; Calibrate &rarr; Mission</div>
+                <h1 class="display page-title">Set up your space.</h1>
               </div>
-              <a class="ctrl-btn" href="#/">Back Home</a>
+              <a class="pill" href="#/">Back Home</a>
             </div>
 
-            <div
-              id="setup-redirect-note"
-              class="notice-banner hidden"
-              role="status"
-            >
+            <div id="setup-redirect-note" class="notice-banner hidden" role="status">
               <span>
                 We opened Setup first because your camera needs a quick 3-second posture check before starting a mission.
               </span>
             </div>
 
             <div class="setup-grid">
-              <div class="surface-card setup-preview-card">
+              <div class="editorial-card setup-preview-card">
                 <div id="setup-permission-gate" class="setup-gate">
-                  <h2>Step 1: Turn On Your Camera</h2>
+                  <span class="mono">Step 01</span>
+                  <h2>Turn on your camera</h2>
                   <p>
-                    Upright checks your posture and drinking directly on your device—nothing is recorded or shared. Click below when ready to open the camera.
+                    Upright checks your shoulders, face, and drink cup locally on your device—nothing leaves your browser. Allow camera access when ready.
                   </p>
-                  <p id="setup-model-status" class="status-line">
+                  <p id="setup-model-status" class="mono status-note">
                     Getting posture sensors ready…
                   </p>
-                  <button
-                    id="enable-camera-btn"
-                    class="primary-btn"
-                    type="button"
-                    disabled
-                  >
+                  <button id="enable-camera-btn" class="pill dark" type="button" disabled>
                     Turn On Camera
                   </button>
                 </div>
 
                 <div id="setup-error-box" class="setup-gate hidden" role="alert">
+                  <span class="mono">Camera Notice</span>
                   <h2 id="setup-error-title">Camera Unavailable</h2>
                   <p id="setup-error-message"></p>
-                  <button id="setup-retry-btn" class="primary-btn" type="button">
+                  <button id="setup-retry-btn" class="pill dark" type="button">
                     Try Camera Again
                   </button>
                 </div>
@@ -255,66 +420,58 @@
                 <div id="setup-video-slot" class="video-slot hidden"></div>
               </div>
 
-              <div class="surface-card setup-checklist-card">
-                <h2 class="card-title">How to Sit for Setup</h2>
+              <div class="editorial-card setup-checklist-card">
+                <span class="mono">Posture Guide</span>
+                <h2 class="card-title">How to sit for calibration</h2>
+
                 <div class="how-to-sit-box">
                   <svg class="sit-guide-svg" viewBox="0 0 120 90" role="img" aria-label="Diagram showing upright posture centered in camera frame">
-                    <rect x="4" y="4" width="112" height="82" rx="8" fill="#070b12" stroke="#21324d" stroke-width="2" />
-                    <circle cx="60" cy="27" r="11" fill="#38bdf8" opacity="0.22" stroke="#38bdf8" stroke-width="2" />
-                    <circle cx="56" cy="26" r="1.5" fill="#eef4ff" />
-                    <circle cx="64" cy="26" r="1.5" fill="#eef4ff" />
-                    <path d="M32 66 C34 48, 86 48, 88 66" fill="#38bdf8" opacity="0.16" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" />
-                    <line x1="26" y1="54" x2="94" y2="54" stroke="#38bdf8" stroke-width="1" stroke-dasharray="3 3" opacity="0.6" />
+                    <rect x="4" y="4" width="112" height="82" rx="8" fill="#f8f8f6" stroke="rgba(23,23,21,0.22)" stroke-width="1.5" />
+                    <circle cx="60" cy="27" r="11" fill="rgba(47,111,68,0.14)" stroke="#2f6f44" stroke-width="1.8" />
+                    <circle cx="56" cy="26" r="1.5" fill="#171715" />
+                    <circle cx="64" cy="26" r="1.5" fill="#171715" />
+                    <path d="M32 66 C34 48, 86 48, 88 66" fill="rgba(47,111,68,0.1)" stroke="#2f6f44" stroke-width="1.8" stroke-linecap="round" />
+                    <line x1="24" y1="54" x2="96" y2="54" stroke="#171715" stroke-width="1" stroke-dasharray="3 3" opacity="0.35" />
                   </svg>
                   <ul class="sit-tips">
-                    <li>Face the camera directly with both ears visible.</li>
-                    <li>Sit back enough so both shoulders fit inside the frame.</li>
+                    <li>Face the camera so both ears are clear.</li>
+                    <li>Sit back enough that both shoulders stay inside the box.</li>
                     <li>Sit comfortably tall and keep your shoulders level.</li>
                   </ul>
                 </div>
 
-                <h3 class="subcard-title">Step 2: Position Check</h3>
+                <h3 class="subcard-title">Step 02 &middot; Live position check</h3>
                 <ul class="checklist" id="setup-checklist">
                   <li class="check-row" id="chk-face">
                     <span class="check-dot" aria-hidden="true"></span>
                     <span class="check-label">Face &amp; ears visible</span>
-                    <span class="check-state" id="chk-face-val">Waiting</span>
+                    <span class="check-state mono" id="chk-face-val">Waiting</span>
                   </li>
                   <li class="check-row" id="chk-shoulders">
                     <span class="check-dot" aria-hidden="true"></span>
                     <span class="check-label">Shoulders in view</span>
-                    <span class="check-state" id="chk-shoulders-val">Waiting</span>
+                    <span class="check-state mono" id="chk-shoulders-val">Waiting</span>
                   </li>
                   <li class="check-row" id="chk-lighting">
                     <span class="check-dot" aria-hidden="true"></span>
                     <span class="check-label">Room brightness</span>
-                    <span class="check-state" id="chk-lighting-val">Waiting</span>
+                    <span class="check-state mono" id="chk-lighting-val">Waiting</span>
                   </li>
                   <li class="check-row" id="chk-level">
                     <span class="check-dot" aria-hidden="true"></span>
                     <span class="check-label">Level shoulders</span>
-                    <span class="check-state" id="chk-level-val">Waiting</span>
+                    <span class="check-state mono" id="chk-level-val">Waiting</span>
                   </li>
                 </ul>
 
-                <p
-                  id="calib-feedback"
-                  class="calib-feedback hidden"
-                  role="status"
-                  aria-live="polite"
-                ></p>
+                <p id="calib-feedback" class="calib-feedback hidden" role="status" aria-live="polite"></p>
 
                 <div class="setup-actions-col">
                   <div class="setup-actions">
-                    <button
-                      id="calibrate-btn"
-                      class="primary-btn"
-                      type="button"
-                      disabled
-                    >
+                    <button id="calibrate-btn" class="pill dark" type="button" disabled>
                       Step 3: Calibrate &amp; Start
                     </button>
-                    <a class="ctrl-btn" href="#/settings">Mode &amp; Sound</a>
+                    <a class="pill" href="#/settings">Mode &amp; Sound</a>
                   </div>
                   <p id="calib-disabled-reason" class="disabled-reason">
                     Turn on your camera first so we can check your position.
@@ -325,38 +482,40 @@
           </div>
         </section>
 
-        <!-- MISSION PAGE -->
+        <!-- MISSION PAGE (Fits one laptop screen without scrolling) -->
         <section id="page-mission" class="page-view hidden" data-page="mission">
-          <div class="container mission-layout">
+          <div class="wrap mission-layout">
             <div class="mission-topbar">
               <div class="mission-title-group">
                 <span id="status-badge" class="status-badge status-good">UPRIGHT</span>
-                <span id="mission-timer" class="mission-timer" aria-label="Mission time">
+                <span id="mission-timer" class="mission-timer mono" aria-label="Mission time">
                   00:00
                 </span>
-                <span id="mission-mode-chip" class="mode-chip">DEMO • 10x XP</span>
+                <span id="mission-mode-chip" class="mode-chip mono">DEMO &middot; 10x XP</span>
+                <span id="buddy-level-badge" class="mode-chip mono">LV 1</span>
+                <span id="mission-xp-mode-badge" class="mode-chip mono">Demo 10x XP</span>
               </div>
               <div class="mission-controls">
-                <button id="mission-pause-btn" class="ctrl-btn" type="button">
+                <button id="mission-pause-btn" class="pill ctrl-btn" type="button">
                   Pause
                 </button>
-                <button id="mission-mute-btn" class="ctrl-btn" type="button">
+                <button id="mission-mute-btn" class="pill ctrl-btn" type="button">
                   Sound: On
                 </button>
-                <button id="mission-end-btn" class="ctrl-btn ctrl-danger" type="button">
+                <button id="mission-end-btn" class="pill ctrl-btn ctrl-danger" type="button">
                   End Mission
                 </button>
               </div>
             </div>
 
-            <div class="mission-grid">
-              <!-- Largest Centerpiece: 3D Bot Companion + Speech Bubble -->
-              <section class="surface-card mission-buddy-col" aria-label="Your 3D Bot Buddy">
-                <div class="buddy-head">
-                  <span id="buddy-level-badge" class="mode-chip">LV 1</span>
-                  <span id="mission-xp-mode-badge" class="mode-chip">10x Demo XP</span>
-                </div>
+            <!-- Side-by-side: Camera + 3D Bot -->
+            <div class="mission-stage-pair">
+              <div class="cockpit-frame">
+                <div id="mission-video-slot" class="video-slot"></div>
+                <div id="glitch-overlay" class="glitch-overlay hidden" aria-hidden="true"></div>
+              </div>
 
+              <section class="editorial-card mission-buddy-col" aria-label="Your 3D Desk Buddy">
                 <p
                   id="mission-buddy-speech"
                   class="buddy-speech buddy-bubble-top"
@@ -371,104 +530,95 @@
                   <div id="floating-xp-layer" class="floating-xp-layer" aria-live="polite"></div>
                 </div>
 
-                <div class="xp-panel">
+                <div class="xp-panel mission-xp-compact">
                   <div class="xp-panel-head">
-                    <span id="buddy-state-label">Happy</span>
-                    <span id="mission-xp-readout">0 / 60 XP</span>
+                    <span id="buddy-state-label" class="mono">Happy</span>
+                    <span id="mission-xp-readout" class="mono">0 / 60 XP</span>
                   </div>
-                  <div class="bar-track">
-                    <div id="mission-xp-bar" class="bar-fill bar-shield" style="width: 0%"></div>
+                  <div class="bar-track bar-track-thin">
+                    <div id="mission-xp-bar" class="bar-fill bar-good" style="width: 0%"></div>
                   </div>
                 </div>
               </section>
+            </div>
 
-              <!-- Compact Camera + Stats & Mission Goal Column -->
-              <div class="mission-side-col">
-                <div class="cockpit-frame">
-                  <div id="mission-video-slot" class="video-slot"></div>
-                  <div id="glitch-overlay" class="glitch-overlay hidden" aria-hidden="true"></div>
+            <!-- Large Health & Armour Bars Below -->
+            <div class="telemetry-bars-row">
+              <div class="editorial-card meter-card meter-large">
+                <div class="meter-head">
+                  <span class="mono meter-title-lg">HEALTH</span>
+                  <span id="hull-value" class="meter-num-lg display">100</span>
                 </div>
-
-                <div class="telemetry-strip">
-                  <div class="meter-card">
-                    <div class="meter-head">
-                      <span class="meter-label">ARMOUR</span>
-                      <span id="shield-value" class="meter-num">100</span>
-                    </div>
-                    <div class="bar-track">
-                      <div id="shield-bar" class="bar-fill bar-shield" style="width: 100%"></div>
-                    </div>
-                  </div>
-
-                  <div class="meter-card">
-                    <div class="meter-head">
-                      <span class="meter-label">HEALTH</span>
-                      <span id="hull-value" class="meter-num">100</span>
-                    </div>
-                    <div class="bar-track">
-                      <div id="hull-bar" class="bar-fill bar-hull" style="width: 100%"></div>
-                    </div>
-                  </div>
-
-                  <div class="stat-card">
-                    <span class="meter-label">DRINKS</span>
-                    <div class="stat-row">
-                      <span id="streak-value" class="stat-big">0</span>
-                      <span id="best-streak-value" class="stat-sub">Best: 0</span>
-                    </div>
-                  </div>
+                <div class="bar-track bar-track-lg">
+                  <div id="hull-bar" class="bar-fill bar-hull" style="width: 100%"></div>
                 </div>
+              </div>
 
-                <div id="mission-goal-card" class="surface-card goal-card">
-                  <div class="meter-head">
-                    <span class="meter-label">MISSION GOAL</span>
-                    <span id="goal-status-text" class="goal-chip">In Progress</span>
-                  </div>
-                  <p id="goal-label" class="goal-title">Stay upright 30 seconds and drink once</p>
-                  <div class="goal-checks">
-                    <span id="goal-upright-readout">Upright: 00:00 / 00:30</span>
-                    <span id="goal-drink-readout">Drinks: 0 / 1</span>
-                  </div>
-                  <div class="bar-track">
-                    <div id="goal-bar" class="bar-fill bar-shield" style="width: 0%"></div>
-                  </div>
+              <div class="editorial-card meter-card meter-large">
+                <div class="meter-head">
+                  <span class="mono meter-title-lg">ARMOUR</span>
+                  <span id="shield-value" class="meter-num-lg display">100</span>
+                </div>
+                <div class="bar-track bar-track-lg">
+                  <div id="shield-bar" class="bar-fill bar-shield" style="width: 100%"></div>
                 </div>
               </div>
             </div>
 
+            <!-- Single Status Line + Compact Goal & Drinks Bar -->
+            <div class="mission-bottom-bar">
+              <p id="mission-status-line" class="mission-status-line" role="status" aria-live="polite">
+                Sit tall to heal Health and earn XP.
+              </p>
+
+              <div id="mission-goal-card" class="goal-inline-bar">
+                <span class="mono">GOAL</span>
+                <span id="goal-label" class="goal-title-inline">Stay upright 30 seconds and drink once</span>
+                <span id="goal-upright-readout" class="mono">Upright: 00:00 / 00:30</span>
+                <span id="goal-drink-readout" class="mono">Drinks: 0 / 1</span>
+                <span id="goal-status-text" class="goal-chip mono">0%</span>
+                <div class="bar-track goal-mini-track">
+                  <div id="goal-bar" class="bar-fill bar-good" style="width: 0%"></div>
+                </div>
+                <span class="drinks-inline-stat mono">
+                  Total Drinks: <strong id="streak-value">0</strong> (<span id="best-streak-value">Best: 0</span>)
+                </span>
+              </div>
+            </div>
+
             <!-- Victory Banner -->
-            <div id="mission-victory-banner" class="surface-card victory-banner hidden" role="status">
+            <div id="mission-victory-banner" class="editorial-card victory-banner hidden" role="status">
               <div>
-                <div class="victory-tag">MISSION GOAL COMPLETE</div>
-                <h2>Victory!</h2>
+                <div class="mono victory-tag">MISSION GOAL COMPLETE</div>
+                <h2 class="display">Victory.</h2>
                 <p id="victory-summary">
                   You stayed upright and remembered to drink water!
                 </p>
               </div>
               <div class="fail-actions">
-                <button id="victory-summary-btn" class="primary-btn" type="button">
+                <button id="victory-summary-btn" class="pill dark" type="button">
                   View Summary
                 </button>
-                <button id="victory-continue-btn" class="ctrl-btn" type="button">
+                <button id="victory-continue-btn" class="pill" type="button">
                   Keep Going
                 </button>
               </div>
             </div>
 
             <!-- Mission Failed Banner -->
-            <div id="mission-failed-banner" class="surface-card fail-banner hidden" role="alert">
+            <div id="mission-failed-banner" class="editorial-card fail-banner hidden" role="alert">
               <div>
-                <div class="fail-tag">ZERO HEALTH — BOT POWERED DOWN</div>
-                <h2>Mission Ended</h2>
+                <div class="mono fail-tag">ZERO HEALTH &middot; BUDDY POWERED DOWN</div>
+                <h2 class="display">Mission ended.</h2>
                 <p id="fail-summary">
-                  Health reached 0. Take a quick break, grab water, and review your session.
+                  Health reached 0. Take a quick stretch break, grab water, and check your summary.
                 </p>
               </div>
               <div class="fail-actions">
-                <button id="fail-summary-btn" class="primary-btn" type="button">
+                <button id="fail-summary-btn" class="pill dark" type="button">
                   View Summary
                 </button>
-                <button id="fail-restart-btn" class="ctrl-btn" type="button">
+                <button id="fail-restart-btn" class="pill" type="button">
                   Restart Setup
                 </button>
               </div>
@@ -478,62 +628,62 @@
 
         <!-- SUMMARY PAGE -->
         <section id="page-summary" class="page-view hidden" data-page="summary">
-          <div class="container">
-            <div class="setup-header-row">
+          <div class="wrap subpage-wrap">
+            <div class="subpage-header">
               <div>
-                <p id="summary-eyebrow" class="eyebrow">SESSION RECAP</p>
-                <h1 id="summary-heading" class="page-title">Mission Summary</h1>
+                <div id="summary-eyebrow" class="eyebrow">Session recap</div>
+                <h1 id="summary-heading" class="display page-title">Mission Summary</h1>
               </div>
               <div class="hero-actions">
-                <a class="primary-btn" href="#/setup">New Mission</a>
-                <a class="ctrl-btn" href="#/history">History</a>
+                <a class="pill dark" href="#/setup">New Mission</a>
+                <a class="pill" href="#/history">History</a>
               </div>
             </div>
 
-            <div id="summary-empty" class="surface-card empty-card hidden">
+            <div id="summary-empty" class="editorial-card empty-card hidden">
               <p>No completed session yet. Finish a mission to see your summary here.</p>
-              <a class="primary-btn" href="#/setup">Start Mission</a>
+              <a class="pill dark" href="#/setup">Start</a>
             </div>
 
             <div id="summary-content" class="summary-grid hidden">
-              <div class="surface-card summary-buddy-card">
+              <div class="editorial-card summary-buddy-card">
                 <div class="demo-card-top">
-                  <span class="demo-label">BOT CONDITION</span>
+                  <span class="mono">BUDDY CONDITION</span>
                   <span id="summary-condition-badge" class="status-badge status-good">Happy</span>
                 </div>
                 <div id="summary-buddy-mount" class="buddy-stage buddy-3d-stage"></div>
                 <div class="xp-panel">
                   <div class="xp-panel-head">
-                    <span id="summary-level-label">Level 1</span>
-                    <span id="summary-xp-earned">+0 XP earned</span>
+                    <span id="summary-level-label" class="mono">Level 1</span>
+                    <span id="summary-xp-earned" class="mono">+0 XP earned</span>
                   </div>
                   <div class="bar-track">
-                    <div id="summary-xp-bar" class="bar-fill bar-shield" style="width: 0%"></div>
+                    <div id="summary-xp-bar" class="bar-fill bar-good" style="width: 0%"></div>
                   </div>
                   <div id="summary-xp-next" class="parts-list"></div>
                 </div>
               </div>
 
               <div class="summary-stats-grid">
-                <div class="surface-card metric-box">
-                  <span class="meter-label">TIME</span>
-                  <strong id="sum-duration" class="metric-big">00:00</strong>
+                <div class="editorial-card metric-box">
+                  <span class="mono">TIME</span>
+                  <strong id="sum-duration" class="display metric-big">00:00</strong>
                 </div>
-                <div class="surface-card metric-box">
-                  <span class="meter-label">% UPRIGHT</span>
-                  <strong id="sum-upright-pct" class="metric-big">0%</strong>
+                <div class="editorial-card metric-box">
+                  <span class="mono">% UPRIGHT</span>
+                  <strong id="sum-upright-pct" class="display metric-big">0%</strong>
                 </div>
-                <div class="surface-card metric-box">
-                  <span class="meter-label">SLOUCHES</span>
-                  <strong id="sum-slouches" class="metric-big">0</strong>
+                <div class="editorial-card metric-box">
+                  <span class="mono">SLOUCHES</span>
+                  <strong id="sum-slouches" class="display metric-big">0</strong>
                 </div>
-                <div class="surface-card metric-box">
-                  <span class="meter-label">DRINKS</span>
-                  <strong id="sum-drinks" class="metric-big">0</strong>
+                <div class="editorial-card metric-box">
+                  <span class="mono">DRINKS</span>
+                  <strong id="sum-drinks" class="display metric-big">0</strong>
                 </div>
-                <div class="surface-card metric-box metric-wide">
-                  <span class="meter-label">LONGEST UPRIGHT STRETCH</span>
-                  <strong id="sum-longest" class="metric-big">00:00</strong>
+                <div class="editorial-card metric-box metric-wide">
+                  <span class="mono">LONGEST UPRIGHT STRETCH</span>
+                  <strong id="sum-longest" class="display metric-big">00:00</strong>
                 </div>
               </div>
             </div>
@@ -542,23 +692,23 @@
 
         <!-- HISTORY PAGE -->
         <section id="page-history" class="page-view hidden" data-page="history">
-          <div class="container">
-            <div class="setup-header-row">
+          <div class="wrap subpage-wrap">
+            <div class="subpage-header">
               <div>
-                <p class="eyebrow">PAST SESSIONS</p>
-                <h1 class="page-title">Session History</h1>
+                <div class="eyebrow">Past sessions</div>
+                <h1 class="display page-title">Session History</h1>
               </div>
               <div class="hero-actions">
-                <button id="clear-history-btn" class="ctrl-btn ctrl-danger" type="button">
+                <button id="clear-history-btn" class="pill ctrl-btn ctrl-danger" type="button">
                   Clear Data
                 </button>
-                <a class="primary-btn" href="#/setup">Start Mission</a>
+                <a class="pill dark" href="#/setup">Start</a>
               </div>
             </div>
 
-            <div class="surface-card trend-card">
+            <div class="editorial-card trend-card">
               <div>
-                <div class="meter-label">POSTURE TREND</div>
+                <div class="mono">POSTURE TREND</div>
                 <div id="history-trend-label" class="trend-value">
                   Complete 2+ sessions to see trend
                 </div>
@@ -566,11 +716,11 @@
               <div id="history-trend-chart" class="trend-chart"></div>
             </div>
 
-            <div id="history-empty" class="surface-card empty-card">
+            <div id="history-empty" class="editorial-card empty-card">
               <p>No sessions saved yet. Complete or end a mission to log it here.</p>
             </div>
 
-            <div id="history-table-wrap" class="surface-card table-wrap hidden">
+            <div id="history-table-wrap" class="table-wrap hidden">
               <table class="reward-table reward-cards-mobile">
                 <thead>
                   <tr>
@@ -592,36 +742,36 @@
 
         <!-- SETTINGS PAGE -->
         <section id="page-settings" class="page-view hidden" data-page="settings">
-          <div class="container">
-            <div class="setup-header-row">
+          <div class="wrap subpage-wrap">
+            <div class="subpage-header">
               <div>
-                <p class="eyebrow">PREFERENCES</p>
-                <h1 class="page-title">Settings</h1>
+                <div class="eyebrow">Preferences</div>
+                <h1 class="display page-title">Settings</h1>
               </div>
-              <a class="ctrl-btn" href="#/">Back Home</a>
+              <a class="pill" href="#/">Back Home</a>
             </div>
 
             <div class="settings-grid">
-              <div class="surface-card setting-row">
+              <div class="editorial-card setting-row">
                 <div>
                   <h2>Mission Mode</h2>
                   <p>Demo reacts in 3 s with a 30 s goal and 10x XP. Work uses a 15 s delay, 3-minute goal, and 1x XP.</p>
                 </div>
                 <div class="segmented" role="group" aria-label="Mode selection">
-                  <button id="set-mode-demo" class="seg-btn" type="button">Demo (10x XP)</button>
-                  <button id="set-mode-work" class="seg-btn" type="button">Work (1x XP)</button>
+                  <button id="set-mode-demo" class="pill seg-btn" type="button">Demo (10x XP)</button>
+                  <button id="set-mode-work" class="pill seg-btn" type="button">Work (1x XP)</button>
                 </div>
               </div>
 
-              <div class="surface-card setting-row">
+              <div class="editorial-card setting-row">
                 <div>
                   <h2>Sound &amp; Volume</h2>
                   <p>Play gentle chimes when you drink and alerts when you slouch.</p>
                 </div>
                 <div class="audio-controls">
-                  <button id="set-sound-toggle" class="ctrl-btn" type="button">Sound: On</button>
+                  <button id="set-sound-toggle" class="pill ctrl-btn" type="button">Sound: On</button>
                   <label class="volume-label">
-                    <span>Volume</span>
+                    <span class="mono">Volume</span>
                     <input
                       id="set-volume-range"
                       type="range"
@@ -634,20 +784,20 @@
                 </div>
               </div>
 
-              <div class="surface-card setting-row">
+              <div class="editorial-card setting-row">
                 <div>
                   <h2>Eye-Rest Reminders</h2>
-                  <p>Let your bot remind you to blink when your eyes look tired.</p>
+                  <p>Let your buddy remind you to blink when your eyes look tired.</p>
                 </div>
-                <button id="set-eye-toggle" class="ctrl-btn" type="button">Enabled</button>
+                <button id="set-eye-toggle" class="pill ctrl-btn" type="button">Enabled</button>
               </div>
 
-              <div class="surface-card setting-row">
+              <div class="editorial-card setting-row">
                 <div>
                   <h2>Developer Details (D key)</h2>
                   <p>Show live posture numbers and frame counters during Setup and Mission.</p>
                 </div>
-                <button id="set-debug-toggle" class="ctrl-btn" type="button">Hidden</button>
+                <button id="set-debug-toggle" class="pill ctrl-btn" type="button">Hidden</button>
               </div>
             </div>
           </div>

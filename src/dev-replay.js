@@ -67,7 +67,7 @@ function summarizeMetrics(samples) {
 }
 
 export function mountDevReplay(ctx) {
-  const topbarActions = document.querySelector(".topbar-actions");
+  const topbarActions = document.querySelector(".topbar-actions, .header-actions");
   if (!topbarActions) {
     return;
   }
