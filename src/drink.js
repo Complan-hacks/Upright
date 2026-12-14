@@ -165,9 +165,10 @@ export class DrinkDetector {
     this.lastDrinkMs = null;
     this.drinkCount = 0;
 
-    // Damage pause: max 10s while near, locked until object leaves
+    // Damage pause: max 10s while near, locked until 2 continuous seconds with nothing near
     this.pauseStartMs = null;
     this.pauseLockedUntilLeave = false;
+    this.pauseNoNearSinceMs = null;
 
     this.latestDetections = [];
     this.closestDistancePx = null;
@@ -186,6 +187,7 @@ export class DrinkDetector {
     this.drinkCount = 0;
     this.pauseStartMs = null;
     this.pauseLockedUntilLeave = false;
+    this.pauseNoNearSinceMs = null;
     this.latestDetections = [];
     this.closestDistancePx = null;
   }
@@ -228,10 +230,22 @@ export class DrinkDetector {
 
   #updatePauseState(isNearNow, nowMs) {
     if (!isNearNow) {
-      this.pauseStartMs = null;
-      this.pauseLockedUntilLeave = false;
+      if (this.pauseStartMs === null && !this.pauseLockedUntilLeave) {
+        this.pauseNoNearSinceMs = null;
+        return false;
+      }
+      if (this.pauseNoNearSinceMs === null) {
+        this.pauseNoNearSinceMs = nowMs;
+      }
+      if (nowMs - this.pauseNoNearSinceMs >= NEXT_DRINK_NO_NEAR_MS) {
+        this.pauseStartMs = null;
+        this.pauseLockedUntilLeave = false;
+        this.pauseNoNearSinceMs = null;
+      }
       return false;
     }
+
+    this.pauseNoNearSinceMs = null;
     if (this.pauseLockedUntilLeave) {
       return false;
     }
@@ -300,7 +314,7 @@ export class DrinkDetector {
         closestDist !== null &&
         closestDist > this.thresholdPx);
 
-    if (!this.movedAwayDone) {
+    if (!this.ready) {
       if (isConfirmedNoNear) {
         if (this.noNearSinceMs === null) {
           this.noNearSinceMs = nowMs;
@@ -310,12 +324,13 @@ export class DrinkDetector {
         }
       } else {
         this.noNearSinceMs = null;
+        this.movedAwayDone = false;
       }
-    }
 
-    const cooldownElapsed =
-      this.lastDrinkMs === null || nowMs - this.lastDrinkMs >= DRINK_COOLDOWN_MS;
-    this.ready = this.movedAwayDone && cooldownElapsed;
+      const cooldownElapsed =
+        this.lastDrinkMs === null || nowMs - this.lastDrinkMs >= DRINK_COOLDOWN_MS;
+      this.ready = this.movedAwayDone && cooldownElapsed;
+    }
 
     let drinkTriggered = false;
     if (this.ready) {

@@ -258,3 +258,44 @@ test("dt capped at 0.1s, drinks increment streak, Hull 0 triggers Mission Failed
   const reloaded = new PostureTracker(storage);
   assert.equal(reloaded.getSnapshot().bestStreak, 2);
 });
+
+test("Bug 2: pauseForHiddenTab clears hold timers, condition timestamps, and rolling samples", () => {
+  const tracker = new PostureTracker(null);
+  let t = calibrateBaseline(tracker, 0);
+  const slouchLm = makeLandmarks({
+    earL: { x: 0.55, y: 0.32, visibility: 0.95 },
+    earR: { x: 0.45, y: 0.32, visibility: 0.95 },
+  });
+
+  // Build up bad hold timer and rolling samples
+  for (let i = 1; i <= 20; i++) {
+    t += 100;
+    tracker.update(slouchLm, 1000, 1000, t);
+  }
+  assert.ok(tracker.badConditionSinceMs !== null);
+  assert.ok(tracker.badHoldMs > 0);
+  assert.ok(tracker.rollingSamples.length > 0);
+
+  // Enter BAD and start building good hold timer too
+  for (let i = 1; i <= 20; i++) {
+    t += 100;
+    tracker.update(slouchLm, 1000, 1000, t);
+  }
+  assert.equal(tracker.getSnapshot().state, "BAD");
+  const goodLm = makeLandmarks();
+  for (let i = 1; i <= 8; i++) {
+    t += 100;
+    tracker.update(goodLm, 1000, 1000, t);
+  }
+  assert.ok(tracker.goodConditionSinceMs !== null);
+  assert.ok(tracker.goodHoldMs > 0);
+
+  tracker.pauseForHiddenTab();
+  assert.equal(tracker.lastTickMs, null);
+  assert.equal(tracker.badConditionSinceMs, null);
+  assert.equal(tracker.goodConditionSinceMs, null);
+  assert.equal(tracker.badHoldMs, 0);
+  assert.equal(tracker.goodHoldMs, 0);
+  assert.equal(tracker.rollingSamples.length, 0);
+  assert.equal(tracker.rollingMetrics, null);
+});

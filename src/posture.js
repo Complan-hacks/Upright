@@ -400,6 +400,12 @@ export class PostureTracker {
 
   pauseForHiddenTab() {
     this.lastTickMs = null;
+    this.badConditionSinceMs = null;
+    this.goodConditionSinceMs = null;
+    this.badHoldMs = 0;
+    this.goodHoldMs = 0;
+    this.rollingSamples = [];
+    this.rollingMetrics = null;
   }
 
   restart() {

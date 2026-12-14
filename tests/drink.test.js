@@ -167,14 +167,108 @@ test("posture damage pause caps at 10s while near mouth and cannot pause again u
   assert.equal(snap.pauseActive, false);
   assert.equal(snap.pauseLockedUntilLeave, true);
 
-  // Object leaves at t=13000 -> unlocks pause
+  // Object leaves at t=13000 -> lock remains until 2 continuous seconds with nothing near
   snap = detector.updateDetections([], 13000);
+  assert.equal(snap.pauseLockedUntilLeave, true);
+  snap = detector.updateDetections([], 14800);
+  assert.equal(snap.pauseLockedUntilLeave, true);
+  snap = detector.updateDetections([], 15000);
   assert.equal(snap.pauseLockedUntilLeave, false);
 
-  // Object returns at t=14000 -> can pause again
-  detector.updateFace(face, 1000, 1000, 14000);
-  snap = detector.updateDetections(nearCup, 14000);
+  // Object returns at t=15200 -> can pause again
+  detector.updateFace(face, 1000, 1000, 15200);
+  snap = detector.updateDetections(nearCup, 15200);
   assert.equal(snap.pauseActive, true);
+});
+
+test("Bug 1: missed/flickered detections keep pauseStartMs & lock; 10s limit holds until 2s continuous leave", () => {
+  const detector = new DrinkDetector();
+  const face = makeFaceLandmarks();
+  const nearCup = [
+    makeDetection("cup", 0.8, { originX: 480, originY: 540, width: 60, height: 100 }),
+  ];
+
+  detector.updateFace(face, 1000, 1000, 0);
+  detector.updateDetections([], 0);
+  detector.updateDetections([], 1000);
+
+  // Near at t=2000 -> pauseStartMs = 2000
+  let snap = detector.updateDetections(nearCup, 2000);
+  assert.equal(snap.pauseActive, true);
+
+  // Single missed detection at t=5000 (< 2s) and back near at t=5200:
+  // pauseStartMs must NOT reset, so at t=12200 (> 10s from t=2000) pause locks!
+  detector.updateFace(face, 1000, 1000, 5000);
+  detector.updateDetections([], 5000);
+  detector.updateFace(face, 1000, 1000, 5200);
+  snap = detector.updateDetections(nearCup, 5200);
+  assert.equal(snap.pauseActive, true);
+
+  // Flicker again at t=9000..9400
+  detector.updateFace(face, 1000, 1000, 9000);
+  detector.updateDetections([], 9000);
+  detector.updateFace(face, 1000, 1000, 9400);
+  detector.updateDetections(nearCup, 9400);
+
+  // At t=12200 (> 10s since original t=2000), pause stops and locks
+  detector.updateFace(face, 1000, 1000, 12200);
+  snap = detector.updateDetections(nearCup, 12200);
+  assert.equal(snap.pauseActive, false);
+  assert.equal(snap.pauseLockedUntilLeave, true);
+
+  // Missed detection for 1.8s does NOT unlock; returning near stays locked
+  detector.updateDetections([], 13000);
+  detector.updateDetections([], 14800);
+  assert.equal(detector.getSnapshot(14800).pauseLockedUntilLeave, true);
+  detector.updateFace(face, 1000, 1000, 14900);
+  snap = detector.updateDetections(nearCup, 14900);
+  assert.equal(snap.pauseActive, false);
+  assert.equal(snap.pauseLockedUntilLeave, true);
+
+  // 2 continuous seconds with nothing near (15000..17000) unlocks
+  detector.updateDetections([], 15000);
+  snap = detector.updateDetections([], 17000);
+  assert.equal(snap.pauseLockedUntilLeave, false);
+});
+
+test("Bug 3: object coming near during cooldown resets the 2s no-near requirement", () => {
+  const detector = new DrinkDetector();
+  const face = makeFaceLandmarks();
+  const nearCup = [
+    makeDetection("cup", 0.8, { originX: 480, originY: 540, width: 60, height: 100 }),
+  ];
+
+  // Trigger drink #1 at t=2000
+  detector.updateFace(face, 1000, 1000, 0);
+  detector.updateDetections([], 0);
+  detector.updateDetections([], 1000);
+  for (const t of [1200, 1400, 1600, 1800]) {
+    detector.updateFace(face, 1000, 1000, t);
+    detector.updateDetections(nearCup, t);
+  }
+  assert.equal(detector.getSnapshot(1800).drinkCount, 1);
+
+  // Move away for 2.2s during cooldown (t=3000..5200) -> movedAwayDone becomes true
+  detector.updateFace(face, 1000, 1000, 3000);
+  detector.updateDetections([], 3000);
+  detector.updateDetections([], 5200);
+  assert.equal(detector.getSnapshot(5200).movedAwayDone, true);
+  assert.equal(detector.getSnapshot(5200).ready, false);
+
+  // Come near again during cooldown at t=15000 -> must reset 2s no-near requirement
+  detector.updateFace(face, 1000, 1000, 15000);
+  let snap = detector.updateDetections(nearCup, 15000);
+  assert.equal(snap.movedAwayDone, false);
+
+  // Leave briefly for 1.5s at t=31800..33300 (even past 30s cooldown at 31800!) -> NOT ready yet
+  detector.updateFace(face, 1000, 1000, 31800);
+  detector.updateDetections([], 31800);
+  snap = detector.updateDetections([], 33300);
+  assert.equal(snap.ready, false);
+
+  // Reach 2s continuous no-near at t=33800 -> now ready!
+  snap = detector.updateDetections([], 33800);
+  assert.equal(snap.ready, true);
 });
 
 test("drinking refills shield, increments streak, and pauses posture damage in PostureTracker", () => {
