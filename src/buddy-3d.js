@@ -65,6 +65,8 @@ export class Bot3DController {
     this.webglFailed = false;
     this.active = false;
     this.rafId = null;
+    this.rafWindow = null;
+    this.hostWindow = typeof window !== "undefined" ? window : null;
     this.lastRenderMs = 0;
 
     this.state = {
@@ -94,7 +96,7 @@ export class Bot3DController {
     this.faceTexture = null;
 
     this.onVisibilityChange = () => {
-      if (document.hidden) {
+      if (this.#isHostHidden()) {
         this.#stopLoop();
       } else if (this.active && this.mountEl && !this.webglFailed) {
         this.#startLoop();
@@ -105,13 +107,28 @@ export class Bot3DController {
     }
   }
 
+  #isHostHidden() {
+    const doc = this.hostWindow?.document || (typeof document !== "undefined" ? document : null);
+    return Boolean(doc?.hidden);
+  }
+
   mount(containerEl) {
     if (!containerEl) return;
-    if (this.mountEl === containerEl && (this.renderer || this.webglFailed)) {
+    const nextWindow =
+      containerEl.ownerDocument?.defaultView ||
+      (typeof window !== "undefined" ? window : null);
+    const sameMount =
+      this.mountEl === containerEl && this.hostWindow === nextWindow;
+    if (sameMount && (this.renderer || this.webglFailed)) {
       this.resize();
       this.setActive(true);
       return;
     }
+
+    this.#stopLoop();
+    this.hostWindow = nextWindow;
+    this.lastRenderMs = 0;
+    this.faceDrawMs = 0;
     this.mountEl = containerEl;
     containerEl.innerHTML = "";
 
@@ -128,7 +145,12 @@ export class Bot3DController {
       }
     }
 
-    containerEl.appendChild(this.renderer.domElement);
+    const targetDoc = containerEl.ownerDocument;
+    if (targetDoc && this.renderer.domElement.ownerDocument !== targetDoc && targetDoc.adoptNode) {
+      containerEl.appendChild(targetDoc.adoptNode(this.renderer.domElement));
+    } else {
+      containerEl.appendChild(this.renderer.domElement);
+    }
     this.resize();
     this.setActive(true);
   }
@@ -138,7 +160,7 @@ export class Bot3DController {
     if (this.webglFailed) {
       return;
     }
-    if (this.active && !document.hidden && this.mountEl) {
+    if (this.active && !this.#isHostHidden() && this.mountEl) {
       this.#startLoop();
     } else {
       this.#stopLoop();
@@ -804,25 +826,37 @@ export class Bot3DController {
 
   #startLoop() {
     if (this.rafId !== null || this.webglFailed) return;
+    const win = this.hostWindow || (typeof window !== "undefined" ? window : null);
+    if (!win?.requestAnimationFrame) return;
+    this.rafWindow = win;
     const tick = (nowMs) => {
-      if (!this.active || document.hidden || this.webglFailed) {
+      if (!this.active || this.#isHostHidden() || this.webglFailed || this.hostWindow !== win) {
         this.rafId = null;
+        this.rafWindow = null;
         return;
+      }
+      if (nowMs < this.lastRenderMs) {
+        this.lastRenderMs = 0;
+        this.faceDrawMs = 0;
       }
       if (nowMs - this.lastRenderMs >= BOT_FRAME_INTERVAL_MS) {
         this.lastRenderMs = nowMs;
         this.#updateAnimation(nowMs);
         this.renderer.render(this.scene, this.camera);
       }
-      this.rafId = requestAnimationFrame(tick);
+      this.rafId = win.requestAnimationFrame(tick);
     };
-    this.rafId = requestAnimationFrame(tick);
+    this.#updateAnimation(win.performance ? win.performance.now() : 0);
+    this.renderer.render(this.scene, this.camera);
+    this.rafId = win.requestAnimationFrame(tick);
   }
 
   #stopLoop() {
     if (this.rafId !== null) {
-      cancelAnimationFrame(this.rafId);
+      const cancel = this.rafWindow?.cancelAnimationFrame || cancelAnimationFrame;
+      cancel(this.rafId);
       this.rafId = null;
+      this.rafWindow = null;
     }
   }
 

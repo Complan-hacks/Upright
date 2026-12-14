@@ -496,6 +496,9 @@
                 <span id="mission-xp-mode-badge" class="mode-chip mono">Demo 10x XP</span>
               </div>
               <div class="mission-controls">
+                <button id="mission-pip-btn" class="pill ctrl-btn hidden" type="button">
+                  Pop out buddy
+                </button>
                 <button id="mission-pause-btn" class="pill ctrl-btn" type="button">
                   Pause
                 </button>
@@ -516,17 +519,24 @@
               </div>
 
               <section class="editorial-card mission-buddy-col" aria-label="Your 3D Desk Buddy">
-                <p
-                  id="mission-buddy-speech"
-                  class="buddy-speech buddy-bubble-top"
-                  role="status"
-                  aria-live="polite"
-                >
-                  "Hello? Looking around until you are back."
-                </p>
+                <div id="mission-buddy-speech-slot" class="mission-speech-slot">
+                  <p
+                    id="mission-buddy-speech"
+                    class="buddy-speech buddy-bubble-top"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    "Hello? Looking around until you are back."
+                  </p>
+                </div>
 
                 <div class="buddy-stage-wrap">
-                  <div id="mission-buddy-mount" class="buddy-stage buddy-mission-stage buddy-3d-stage"></div>
+                  <div id="mission-buddy-slot" class="mission-buddy-slot">
+                    <div id="mission-buddy-mount" class="buddy-stage buddy-mission-stage buddy-3d-stage"></div>
+                  </div>
+                  <p id="mission-buddy-popped-note" class="pip-placeholder mono hidden">
+                    Buddy is popped out in a floating window. Close it anytime to bring them back here.
+                  </p>
                   <div id="floating-xp-layer" class="floating-xp-layer" aria-live="polite"></div>
                 </div>
 

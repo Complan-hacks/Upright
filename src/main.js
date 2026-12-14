@@ -48,6 +48,11 @@ import {
 import { Bot3DController } from "./buddy-3d.js";
 import { createHomeAnimations } from "./home-animations.js";
 import { SessionCoachController } from "./coach.js";
+import {
+  BuddyPipController,
+  isDocumentPipSupported,
+  shouldContinueTracking,
+} from "./pip.js";
 
 const WASM_BASE_PATH = "./wasm";
 const POSE_MODEL_PATH = "./models/pose_landmarker_lite.task";
@@ -124,6 +129,7 @@ const missionVideoSlotEl = document.getElementById("mission-video-slot");
 const statusBadgeEl = document.getElementById("status-badge");
 const missionTimerEl = document.getElementById("mission-timer");
 const missionModeChipEl = document.getElementById("mission-mode-chip");
+const missionPipBtnEl = document.getElementById("mission-pip-btn");
 const missionPauseBtnEl = document.getElementById("mission-pause-btn");
 const missionMuteBtnEl = document.getElementById("mission-mute-btn");
 const missionEndBtnEl = document.getElementById("mission-end-btn");
@@ -137,6 +143,9 @@ const bestStreakValueEl = document.getElementById("best-streak-value");
 const buddyLevelBadgeEl = document.getElementById("buddy-level-badge");
 const missionXpModeBadgeEl = document.getElementById("mission-xp-mode-badge");
 const buddyStateLabelEl = document.getElementById("buddy-state-label");
+const missionBuddySpeechSlotEl = document.getElementById("mission-buddy-speech-slot");
+const missionBuddySlotEl = document.getElementById("mission-buddy-slot");
+const missionBuddyPoppedNoteEl = document.getElementById("mission-buddy-popped-note");
 const missionBuddyMountEl = document.getElementById("mission-buddy-mount");
 const floatingXpLayerEl = document.getElementById("floating-xp-layer");
 const missionBuddySpeechEl = document.getElementById("mission-buddy-speech");
@@ -208,6 +217,138 @@ const buddySpeech = new BuddySpeechController();
 const reactionTracker = new BotReactionTracker();
 const bot3d = new Bot3DController();
 const coachController = new SessionCoachController();
+const pipSupported = isDocumentPipSupported();
+const pipController = new BuddyPipController({
+  onClose: () => handlePipClosedByUser(),
+});
+if (missionPipBtnEl) {
+  missionPipBtnEl.classList.toggle("hidden", !pipSupported);
+}
+
+let workerTimer = null;
+let workerTimerRunning = false;
+
+function ensureWorkerTimer() {
+  if (workerTimer || typeof Worker === "undefined") {
+    return workerTimer;
+  }
+  const code = `
+    let id = null;
+    self.onmessage = (e) => {
+      if (e.data === "start") {
+        if (id) clearInterval(id);
+        id = setInterval(() => self.postMessage("tick"), 66);
+      } else if (e.data === "stop") {
+        if (id) clearInterval(id);
+        id = null;
+      }
+    };
+  `;
+  const url = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+  workerTimer = new Worker(url);
+  workerTimer.onmessage = () => {
+    if (
+      workerTimerRunning &&
+      pipController.isOpen() &&
+      document.hidden &&
+      !replayActive &&
+      mediaStream
+    ) {
+      stepLiveCameraFrame();
+    }
+  };
+  return workerTimer;
+}
+
+function stopWorkerTimer() {
+  workerTimerRunning = false;
+  if (workerTimer) {
+    workerTimer.postMessage("stop");
+  }
+}
+
+function pauseTrackersForHidden() {
+  if (
+    postureTracker.state === "GOOD" ||
+    postureTracker.state === "BAD" ||
+    postureTracker.state === "CALIBRATING"
+  ) {
+    postureTracker.pauseForHiddenTab();
+    blinkTracker.pauseForHiddenTab();
+    sessionStats.pause();
+    progression.pauseForHiddenTab();
+    hiddenPausedNotice = true;
+  }
+}
+
+function scheduleTrackingLoop() {
+  if (
+    !poseLandmarker ||
+    !objectDetector ||
+    !faceLandmarker ||
+    !mediaStream ||
+    replayActive
+  ) {
+    if (animationFrameId !== null) {
+      cancelAnimationFrame(animationFrameId);
+      animationFrameId = null;
+    }
+    stopWorkerTimer();
+    return;
+  }
+
+  const pipOpen = pipController.isOpen();
+  if (!shouldContinueTracking({ documentHidden: document.hidden, pipOpen })) {
+    if (animationFrameId !== null) {
+      cancelAnimationFrame(animationFrameId);
+      animationFrameId = null;
+    }
+    stopWorkerTimer();
+    return;
+  }
+
+  if (document.hidden && pipOpen) {
+    if (animationFrameId !== null) {
+      cancelAnimationFrame(animationFrameId);
+      animationFrameId = null;
+    }
+    const w = ensureWorkerTimer();
+    if (w && !workerTimerRunning) {
+      workerTimerRunning = true;
+      w.postMessage("start");
+    }
+    return;
+  }
+
+  stopWorkerTimer();
+  if (animationFrameId === null) {
+    animationFrameId = requestAnimationFrame(renderFrame);
+  }
+}
+
+function syncPipUiChrome() {
+  const open = pipController.isOpen();
+  if (missionPipBtnEl) {
+    missionPipBtnEl.classList.toggle("hidden", !pipSupported);
+    missionPipBtnEl.textContent = open ? "Return buddy" : "Pop out buddy";
+    missionPipBtnEl.classList.toggle("is-active", open);
+  }
+  missionBuddyPoppedNoteEl?.classList.toggle("hidden", !open);
+  missionBuddySlotEl?.classList.toggle("hidden", open);
+}
+
+function handlePipClosedByUser() {
+  syncPipUiChrome();
+  bot3d.mount(missionBuddyMountEl);
+  if (
+    document.hidden &&
+    !shouldContinueTracking({ documentHidden: true, pipOpen: false })
+  ) {
+    pauseTrackersForHidden();
+  }
+  scheduleTrackingLoop();
+  renderUI(postureTracker.getSnapshot());
+}
 const homeAnimations = createHomeAnimations({
   sphereCanvas: heroSphereCanvasEl,
   waveCanvas: footerWaveCanvasEl,
@@ -436,6 +577,9 @@ function stopLoopAndStream() {
     cancelAnimationFrame(animationFrameId);
     animationFrameId = null;
   }
+  stopWorkerTimer();
+  pipController.close();
+  syncPipUiChrome();
 
   if (mediaStream) {
     for (const track of mediaStream.getTracks()) {
@@ -457,6 +601,9 @@ function mountMediaStageInto(slotEl) {
     slotEl.appendChild(sharedMediaStageEl);
   }
   sharedMediaStageEl.classList.remove("hidden");
+  if (videoEl.srcObject && videoEl.paused) {
+    videoEl.play().catch(() => {});
+  }
 }
 
 function showSetupError(err) {
@@ -1033,6 +1180,13 @@ function renderUI(
     failSummaryEl.textContent = `Drinks: ${snapshot.streak} • Upright: ${statsSnap.uprightPct}% • Earned: +${prog.sessionXpEarned} XP`;
   }
 
+  pipController.updateTelemetry({
+    statusText: statusBadgeEl.textContent,
+    statusClass: statusBadgeEl.className,
+    hull: hullVal,
+    shield: shieldVal,
+  });
+
   // Developer Details Panel (D key or Settings)
   if (settings.debugPanelEnabled) {
     dbgStateEl.textContent = `${snapshot.state} | ${snapshot.signal}`;
@@ -1059,8 +1213,8 @@ function renderUI(
       </div>
       <div class="debug-section">
         <div class="debug-section-title">1s Rolling Median (${roll?.count ?? 0}f)</div>
-        <div class="debug-row"><span>H / Base</span><span>${fmt(roll?.H, 3)} (${base && roll?.H !== null ? fmtPct(roll.H / base.H) : "—"})</span></div>
-        <div class="debug-row"><span>T / Diff</span><span>${raw?.T !== null && raw?.T !== undefined ? `${fmt(raw.T, 1)}°` : "—"} (${base && roll?.T !== null ? `${fmt(Math.abs(roll.T - base.T), 1)}°` : "—"})</span></div>
+        <div class="debug-row"><span>H / Base</span><span>${fmt(roll?.H, 3)} (${base && typeof roll?.H === "number" ? fmtPct(roll.H / base.H) : "—"})</span></div>
+        <div class="debug-row"><span>T / Diff</span><span>${typeof raw?.T === "number" ? `${fmt(raw.T, 1)}°` : "—"} (${base && typeof roll?.T === "number" ? `${fmt(Math.abs(roll.T - base.T), 1)}°` : "—"})</span></div>
         <div class="debug-row"><span>W / E / F</span><span>${fmt(roll?.W, 3)} / ${fmt(roll?.E, 3)} / ${fmt(roll?.F, 3)}</span></div>
       </div>
       <div class="debug-section">
@@ -1534,9 +1688,11 @@ function processVideoFrame(timestampMs) {
 
   if (postureSnapshot.state === "MISSION_FAILED" && !replayActive) {
     finalizeCurrentMission("hull_zero");
+    renderUI(postureSnapshot, drinkSnapshot, blinkSnapshot, safeTs);
+    stopLoopAndStream();
+  } else {
+    renderUI(postureSnapshot, drinkSnapshot, blinkSnapshot, safeTs);
   }
-
-  renderUI(postureSnapshot, drinkSnapshot, blinkSnapshot, safeTs);
 
   return {
     timestampMs: safeTs,
@@ -1547,7 +1703,7 @@ function processVideoFrame(timestampMs) {
   };
 }
 
-function renderFrame() {
+function stepLiveCameraFrame() {
   if (
     !poseLandmarker ||
     !objectDetector ||
@@ -1559,7 +1715,10 @@ function renderFrame() {
   }
 
   if (
-    !document.hidden &&
+    shouldContinueTracking({
+      documentHidden: document.hidden,
+      pipOpen: pipController.isOpen(),
+    }) &&
     videoEl.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
     videoEl.videoWidth > 0 &&
     videoEl.videoHeight > 0 &&
@@ -1568,8 +1727,32 @@ function renderFrame() {
     lastVideoTime = videoEl.currentTime;
     processVideoFrame(performance.now());
   }
+}
 
-  animationFrameId = requestAnimationFrame(renderFrame);
+function renderFrame() {
+  animationFrameId = null;
+  if (
+    !poseLandmarker ||
+    !objectDetector ||
+    !faceLandmarker ||
+    !mediaStream ||
+    replayActive ||
+    document.hidden
+  ) {
+    scheduleTrackingLoop();
+    return;
+  }
+
+  stepLiveCameraFrame();
+  if (
+    mediaStream &&
+    !document.hidden &&
+    !replayActive
+  ) {
+    animationFrameId = requestAnimationFrame(renderFrame);
+  } else {
+    scheduleTrackingLoop();
+  }
 }
 
 // Setup Camera Flow
@@ -1607,6 +1790,8 @@ async function startCameraInSetup() {
     });
 
     stopLoopAndStream();
+    replayActive = false;
+    videoEl.removeAttribute("src");
     mediaStream = await requestCameraStream();
     videoEl.srcObject = mediaStream;
     await videoEl.play();
@@ -1628,7 +1813,7 @@ async function startCameraInSetup() {
       reason: "Waiting to spot your face and shoulders.",
     };
     renderUI(postureTracker.getSnapshot());
-    animationFrameId = requestAnimationFrame(renderFrame);
+    scheduleTrackingLoop();
   } catch (err) {
     stopLoopAndStream();
     showSetupError(err);
@@ -1764,6 +1949,32 @@ calibrateBtnEl.addEventListener("click", () => {
   const now = performance.now();
   if (postureTracker.startCalibration(now)) {
     renderUI(postureTracker.getSnapshot());
+  }
+});
+
+missionPipBtnEl?.addEventListener("click", async () => {
+  if (!pipSupported) return;
+  if (pipController.isOpen()) {
+    pipController.close();
+    handlePipClosedByUser();
+    return;
+  }
+  try {
+    await pipController.open({
+      sourceDoc: document,
+      buddyMountEl: missionBuddyMountEl,
+      buddySpeechEl: missionBuddySpeechEl,
+      returnBuddySlot: missionBuddySlotEl,
+      returnSpeechSlot: missionBuddySpeechSlotEl,
+      onBuddyMoved: () => {
+        bot3d.mount(missionBuddyMountEl);
+      },
+    });
+    syncPipUiChrome();
+    renderUI(postureTracker.getSnapshot());
+    scheduleTrackingLoop();
+  } catch {
+    handlePipClosedByUser();
   }
 });
 
@@ -1933,28 +2144,24 @@ setDebugToggleEl.addEventListener("click", () => {
   applySettingsToRuntime(settingsStore.update({ debugPanelEnabled: next }));
 });
 
-// Tab Visibility Pause + Unified Speech Return Notice
+// Tab Visibility Pause (keep running only while Document PiP is open)
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
-    if (
-      postureTracker.state === "GOOD" ||
-      postureTracker.state === "BAD" ||
-      postureTracker.state === "CALIBRATING"
-    ) {
-      postureTracker.pauseForHiddenTab();
-      blinkTracker.pauseForHiddenTab();
-      sessionStats.pause();
-      progression.pauseForHiddenTab();
-      hiddenPausedNotice = true;
+    if (!shouldContinueTracking({ documentHidden: true, pipOpen: pipController.isOpen() })) {
+      pauseTrackersForHidden();
     }
-  } else if (hiddenPausedNotice && currentRoute === "mission") {
-    hiddenPausedNotice = false;
-    buddySpeech.announce(
-      "Welcome back! I paused while the tab was hidden to protect your stats.",
-      BUDDY_STATES.CURIOUS,
-      performance.now(),
-    );
-    renderUI(postureTracker.getSnapshot());
+    scheduleTrackingLoop();
+  } else {
+    scheduleTrackingLoop();
+    if (hiddenPausedNotice && currentRoute === "mission") {
+      hiddenPausedNotice = false;
+      buddySpeech.announce(
+        "Welcome back! I paused while the tab was hidden to protect your stats.",
+        BUDDY_STATES.CURIOUS,
+        performance.now(),
+      );
+      renderUI(postureTracker.getSnapshot());
+    }
   }
 });
 
@@ -1973,6 +2180,10 @@ window.addEventListener("keydown", (event) => {
 // Cleanup on unload
 window.addEventListener("beforeunload", () => {
   stopLoopAndStream();
+  if (workerTimer) {
+    workerTimer.terminate();
+    workerTimer = null;
+  }
   bot3d.dispose();
   for (const runner of [poseLandmarker, objectDetector, faceLandmarker]) {
     if (runner) runner.close();
