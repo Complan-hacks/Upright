@@ -57,10 +57,10 @@ test("blink hysteresis (> 0.5 close, < 0.3 open) and closed-to-open under 500ms"
 });
 
 test("counts only face visible AND forward time; warns 'Rest your eyes' after 60s if < 8 blinks", () => {
-  const tracker = new BlinkTracker();
+  const tracker = new BlinkTracker("work");
   let t = 0;
 
-  tracker.update(makeBlendshapes(0.1, 0.1), t, { isForward: true });
+  tracker.update(makeBlendshapes(0.1, 0.1), t, { isForward: true, isGameActive: true });
 
   // Advance 25s forward with 5 blinks between 5s and 21s visible time
   for (let i = 0; i < 250; i++) {
@@ -105,14 +105,75 @@ test("counts only face visible AND forward time; warns 'Rest your eyes' after 60
   assert.equal(snap.warn, true);
   assert.equal(snap.warningText, "Rest your eyes");
 
-  // 3 more blinks bring recentBlinks to 8 -> warning clears
-  for (let i = 0; i < 3; i++) {
+  // Add 4 blinks -> 8+ blinks in last 60s -> warning clears
+  for (let i = 0; i < 4; i++) {
     t += 200;
-    triggerBlink(tracker, t, 120, { isForward: true });
+    triggerBlink(tracker, t, 120, { isForward: true, isGameActive: true });
     t += 150;
   }
   snap = tracker.getSnapshot();
   assert.ok(snap.recentBlinks >= 8);
   assert.equal(snap.warn, false);
   assert.equal(snap.warningText, null);
+});
+
+test("Item 9: blinks count only during a game; Demo warns < 3 in 20s, Work warns < 8 in 60s", () => {
+  const demoTracker = new BlinkTracker("demo");
+  let t = 0;
+
+  // Before game starts (isGameActive: false): blinks and time do NOT count
+  for (let i = 0; i < 250; i++) {
+    t += 100;
+    demoTracker.update(makeBlendshapes(0.1, 0.1), t, {
+      isForward: true,
+      isGameActive: false,
+    });
+    if (i === 50 || i === 100) {
+      triggerBlink(demoTracker, t, 120, { isForward: true, isGameActive: false });
+      t += 130;
+    }
+  }
+  let snap = demoTracker.getSnapshot();
+  assert.equal(snap.visibleMs, 0);
+  assert.equal(snap.totalBlinks, 0);
+  assert.equal(snap.warn, false);
+
+  // During active game in Demo mode: 2 blinks in 20s -> warns 'Rest your eyes'
+  for (let i = 0; i < 205; i++) {
+    t += 100;
+    demoTracker.update(makeBlendshapes(0.1, 0.1), t, {
+      isForward: true,
+      isGameActive: true,
+    });
+    if (i === 50 || i === 100) {
+      triggerBlink(demoTracker, t, 120, { isForward: true, isGameActive: true });
+      t += 130;
+    }
+  }
+  snap = demoTracker.getSnapshot();
+  assert.equal(snap.mode, "demo");
+  assert.ok(snap.visibleMs >= 20000);
+  assert.equal(snap.recentBlinks, 2);
+  assert.equal(snap.warn, true);
+  assert.equal(snap.warningText, "Rest your eyes");
+
+  // 3rd blink clears Demo warning
+  triggerBlink(demoTracker, t + 100, 120, { isForward: true, isGameActive: true });
+  snap = demoTracker.getSnapshot();
+  assert.equal(snap.recentBlinks, 3);
+  assert.equal(snap.warn, false);
+
+  // Switching to Work mode requires 8 blinks in 60s (after 60s visible, 3 blinks warns)
+  demoTracker.setMode("work");
+  t += 300;
+  while (demoTracker.getSnapshot().visibleMs < 60500) {
+    t += 100;
+    demoTracker.update(makeBlendshapes(0.1, 0.1), t, {
+      isForward: true,
+      isGameActive: true,
+    });
+  }
+  snap = demoTracker.getSnapshot();
+  assert.equal(snap.mode, "work");
+  assert.equal(snap.warn, true);
 });

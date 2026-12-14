@@ -1,9 +1,21 @@
 export const BLINK_CLOSE_THRESHOLD = 0.5;
 export const BLINK_OPEN_THRESHOLD = 0.3;
 export const BLINK_MAX_DURATION_MS = 500;
-export const BLINK_WINDOW_VISIBLE_MS = 60000;
-export const BLINK_MIN_COUNT_PER_MIN = 8;
 export const BLINK_MAX_DT_MS = 100;
+
+export const MODE_BLINK_CONFIG = {
+  demo: {
+    windowMs: 20000,
+    minBlinks: 3,
+  },
+  work: {
+    windowMs: 60000,
+    minBlinks: 8,
+  },
+};
+
+export const BLINK_WINDOW_VISIBLE_MS = MODE_BLINK_CONFIG.work.windowMs;
+export const BLINK_MIN_COUNT_PER_MIN = MODE_BLINK_CONFIG.work.minBlinks;
 
 export function extractEyeBlinkScores(faceBlendshapes) {
   const categories = faceBlendshapes?.categories;
@@ -36,9 +48,10 @@ export function extractEyeBlinkScores(faceBlendshapes) {
 }
 
 export class BlinkTracker {
-  constructor() {
+  constructor(initialMode = "demo") {
+    this.mode = initialMode === "work" ? "work" : "demo";
     this.lastTickMs = null;
-    this.visibleMs = 0; // Face visible AND forward time
+    this.visibleMs = 0; // Face visible AND forward time during an active game
     this.eyesClosed = false;
     this.closedSinceMs = null;
 
@@ -48,10 +61,22 @@ export class BlinkTracker {
     this.lastScores = null;
     this.faceVisible = false;
     this.faceForward = false;
+    this.gameActive = false;
+  }
+
+  getConfig() {
+    return MODE_BLINK_CONFIG[this.mode] ?? MODE_BLINK_CONFIG.demo;
+  }
+
+  setMode(mode) {
+    this.mode = mode === "work" ? "work" : "demo";
+    return this.getSnapshot();
   }
 
   pauseForHiddenTab() {
     this.lastTickMs = null;
+    this.eyesClosed = false;
+    this.closedSinceMs = null;
   }
 
   reset() {
@@ -64,19 +89,21 @@ export class BlinkTracker {
     this.lastScores = null;
     this.faceVisible = false;
     this.faceForward = false;
+    this.gameActive = false;
     return this.getSnapshot();
   }
 
   #pruneWindow() {
+    const { windowMs } = this.getConfig();
     while (
       this.blinkVisibleTimesMs.length > 0 &&
-      this.visibleMs - this.blinkVisibleTimesMs[0] > BLINK_WINDOW_VISIBLE_MS
+      this.visibleMs - this.blinkVisibleTimesMs[0] > windowMs
     ) {
       this.blinkVisibleTimesMs.shift();
     }
   }
 
-  update(faceBlendshapes, nowMs, { isForward = true } = {}) {
+  update(faceBlendshapes, nowMs, { isForward = true, isGameActive = true } = {}) {
     const dtMs =
       this.lastTickMs === null
         ? 0
@@ -84,20 +111,12 @@ export class BlinkTracker {
     this.lastTickMs = nowMs;
 
     const scores = extractEyeBlinkScores(faceBlendshapes);
-    if (!scores) {
-      this.faceVisible = false;
-      this.faceForward = false;
-      this.lastScores = null;
-      this.eyesClosed = false;
-      this.closedSinceMs = null;
-      return this.getSnapshot();
-    }
-
-    this.faceVisible = true;
-    this.faceForward = Boolean(isForward);
     this.lastScores = scores;
+    this.faceVisible = Boolean(scores);
+    this.faceForward = Boolean(scores && isForward);
+    this.gameActive = Boolean(isGameActive);
 
-    if (!this.faceForward) {
+    if (!this.gameActive || !scores || !this.faceForward) {
       this.eyesClosed = false;
       this.closedSinceMs = null;
       return this.getSnapshot();
@@ -126,12 +145,18 @@ export class BlinkTracker {
 
   getSnapshot() {
     this.#pruneWindow();
+    const { windowMs, minBlinks } = this.getConfig();
     const recentBlinks = this.blinkVisibleTimesMs.length;
     const warn =
-      this.visibleMs >= BLINK_WINDOW_VISIBLE_MS &&
-      recentBlinks < BLINK_MIN_COUNT_PER_MIN;
+      this.gameActive &&
+      this.visibleMs >= windowMs &&
+      recentBlinks < minBlinks;
 
     return {
+      mode: this.mode,
+      windowMs,
+      minBlinks,
+      gameActive: this.gameActive,
       faceVisible: this.faceVisible,
       faceForward: this.faceForward,
       scores: this.lastScores,

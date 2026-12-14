@@ -4,6 +4,10 @@ export const LANDMARK_INDEX = {
   RIGHT_EAR: 8,
   LEFT_SHOULDER: 11,
   RIGHT_SHOULDER: 12,
+  LEFT_ELBOW: 13,
+  RIGHT_ELBOW: 14,
+  LEFT_WRIST: 15,
+  RIGHT_WRIST: 16,
 };
 
 export const MIN_VISIBILITY = 0.6;
@@ -15,8 +19,24 @@ export const CALIBRATION_MAX_T_DEG = 5;
 export const CALIBRATION_MAX_H_STD_RATIO = 0.05;
 
 export const ROLLING_WINDOW_MS = 1000;
-export const BAD_POSTURE_HOLD_MS = 3000;
+export const MODE_BAD_HOLD_MS = {
+  demo: 3000,
+  work: 15000,
+};
+export const BAD_POSTURE_HOLD_MS = MODE_BAD_HOLD_MS.demo;
 export const GOOD_RECOVERY_HOLD_MS = 1000;
+
+export const MOVING_WINDOW_MS = 500;
+export const MOVING_THRESHOLD_SHOULDERS = 0.4;
+export const MOVING_STILL_RESET_MS = 1000;
+
+export const STRETCH_MAX_PAUSE_MS = 15000;
+export const BEND_MAX_PAUSE_MS = 8000;
+export const BEND_H_MIN_RATIO = 0.5;
+export const PAUSE_RESET_ABSENCE_MS = 2000;
+
+export const NO_SIGNAL_CLEAR_MS = 1000;
+export const SETTLE_DURATION_MS = 2000;
 
 export const MAX_DT_MS = 100; // Cap elapsed time at 0.1 s per update
 export const MAX_SHIELD = 100;
@@ -123,13 +143,67 @@ export function computeShoulderAngleDeg(leftShoulderPx, rightShoulderPx) {
   return Math.atan2(dy, Math.abs(dx)) * (180 / Math.PI);
 }
 
+export function isStretchingPose(landmarks, frameWidth, frameHeight) {
+  if (!landmarks || !frameWidth || !frameHeight) {
+    return false;
+  }
+
+  const lmShoulderL = landmarks[LANDMARK_INDEX.LEFT_SHOULDER];
+  const lmShoulderR = landmarks[LANDMARK_INDEX.RIGHT_SHOULDER];
+  const lmElbowL = landmarks[LANDMARK_INDEX.LEFT_ELBOW];
+  const lmElbowR = landmarks[LANDMARK_INDEX.RIGHT_ELBOW];
+  const lmWristL = landmarks[LANDMARK_INDEX.LEFT_WRIST];
+  const lmWristR = landmarks[LANDMARK_INDEX.RIGHT_WRIST];
+  const lmEarL = landmarks[LANDMARK_INDEX.LEFT_EAR];
+  const lmEarR = landmarks[LANDMARK_INDEX.RIGHT_EAR];
+
+  // Elbow above its shoulder (smaller y = higher in image coordinates)
+  if (
+    isLandmarkVisibleInFrame(lmElbowL) &&
+    isLandmarkVisibleInFrame(lmShoulderL) &&
+    lmElbowL.y * frameHeight < lmShoulderL.y * frameHeight
+  ) {
+    return true;
+  }
+  if (
+    isLandmarkVisibleInFrame(lmElbowR) &&
+    isLandmarkVisibleInFrame(lmShoulderR) &&
+    lmElbowR.y * frameHeight < lmShoulderR.y * frameHeight
+  ) {
+    return true;
+  }
+
+  // Wrist above the ears
+  if (isLandmarkVisibleInFrame(lmEarL) && isLandmarkVisibleInFrame(lmEarR)) {
+    const earTopPxY = Math.min(lmEarL.y * frameHeight, lmEarR.y * frameHeight);
+    if (
+      isLandmarkVisibleInFrame(lmWristL) &&
+      lmWristL.y * frameHeight < earTopPxY
+    ) {
+      return true;
+    }
+    if (
+      isLandmarkVisibleInFrame(lmWristR) &&
+      lmWristR.y * frameHeight < earTopPxY
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export function evaluateFrame(landmarks, frameWidth, frameHeight, baseline) {
   if (!landmarks || !frameWidth || !frameHeight) {
     return {
       status: "NO_SIGNAL",
       noSignalReason: "No pose detected",
       hasShoulders: false,
+      lookingAway: false,
       isForward: false,
+      isStretching: false,
+      nosePx: null,
+      shoulderMidPx: null,
       metrics: null,
     };
   }
@@ -150,7 +224,11 @@ export function evaluateFrame(landmarks, frameWidth, frameHeight, baseline) {
       status: "NO_SIGNAL",
       noSignalReason: "Nose or ears not visible (vis >= 0.6 and in frame)",
       hasShoulders: false,
+      lookingAway: false,
       isForward: false,
+      isStretching: false,
+      nosePx: null,
+      shoulderMidPx: null,
       metrics: null,
     };
   }
@@ -169,46 +247,99 @@ export function evaluateFrame(landmarks, frameWidth, frameHeight, baseline) {
       status: "NO_SIGNAL",
       noSignalReason: "Invalid ear geometry",
       hasShoulders: false,
+      lookingAway: false,
       isForward: false,
+      isStretching: false,
+      nosePx: null,
+      shoulderMidPx: null,
       metrics: null,
     };
   }
 
   const noseOffsetRatio = Math.abs(nose.x - earMid.x) / earDist;
   const E = earDist / frameWidth;
+  const isStretching = isStretchingPose(landmarks, frameWidth, frameHeight);
 
-  // (a) Nose more than 25% off ear midpoint -> NO SIGNAL
+  const shouldersVisible =
+    isLandmarkVisibleInFrame(lmShoulderL) &&
+    isLandmarkVisibleInFrame(lmShoulderR);
+
+  let shoulderMid = null;
+  let shoulderWidth = null;
+  let T = null;
+  let W = null;
+  let H = null;
+  let F = null;
+
+  if (shouldersVisible) {
+    const shoulderL = toPixelPoint(lmShoulderL, frameWidth, frameHeight);
+    const shoulderR = toPixelPoint(lmShoulderR, frameWidth, frameHeight);
+    shoulderMid = {
+      x: (shoulderL.x + shoulderR.x) / 2,
+      y: (shoulderL.y + shoulderR.y) / 2,
+    };
+    shoulderWidth = Math.hypot(
+      shoulderR.x - shoulderL.x,
+      shoulderR.y - shoulderL.y,
+    );
+    if (shoulderWidth <= 1e-6) {
+      return {
+        status: "NO_SIGNAL",
+        noSignalReason: "Invalid shoulder geometry",
+        hasShoulders: false,
+        lookingAway: false,
+        isForward: noseOffsetRatio <= MAX_NOSE_OFFSET_RATIO,
+        isStretching,
+        nosePx: nose,
+        shoulderMidPx: null,
+        metrics: null,
+      };
+    }
+    H = (shoulderMid.y - earMid.y) / shoulderWidth;
+    T = computeShoulderAngleDeg(shoulderL, shoulderR);
+    W = shoulderWidth / frameWidth;
+    F = earDist / shoulderWidth;
+  }
+
+  // Head turned (> 25% of ear distance): "Looking away" instead of NO SIGNAL.
+  // If shoulders are visible, still judge T and W.
   if (noseOffsetRatio > MAX_NOSE_OFFSET_RATIO) {
     return {
-      status: "NO_SIGNAL",
-      noSignalReason: "Head turned (nose > 25% of ear distance)",
-      hasShoulders: false,
+      status: "OK",
+      noSignalReason: null,
+      hasShoulders: shouldersVisible,
+      lookingAway: true,
       isForward: false,
+      isStretching,
+      nosePx: nose,
+      shoulderMidPx: shoulderMid,
       metrics: {
         H: null,
-        T: null,
-        W: null,
+        T: shouldersVisible ? T : null,
+        W: shouldersVisible ? W : null,
         E,
         F: null,
         earDistPx: earDist,
-        shoulderWidthPx: null,
+        shoulderWidthPx: shoulderWidth,
+        shoulderMidYNorm: shoulderMid ? shoulderMid.y / frameHeight : null,
+        noseYNorm: nose.y / frameHeight,
         noseOffsetRatio,
       },
     };
   }
 
-  // (b) Shoulders not visible -> BAD if E > 115% of baseline, else NO SIGNAL
-  const shouldersVisible =
-    isLandmarkVisibleInFrame(lmShoulderL) &&
-    isLandmarkVisibleInFrame(lmShoulderR);
-
+  // Shoulders not visible -> OK (BAD) if E > 115% of baseline, else NO SIGNAL
   if (!shouldersVisible) {
     if (baseline && E > BAD_THRESHOLDS.E_MAX_RATIO * baseline.E) {
       return {
         status: "OK",
         noSignalReason: null,
         hasShoulders: false,
+        lookingAway: false,
         isForward: true,
+        isStretching,
+        nosePx: nose,
+        shoulderMidPx: null,
         metrics: {
           H: null,
           T: null,
@@ -217,6 +348,8 @@ export function evaluateFrame(landmarks, frameWidth, frameHeight, baseline) {
           F: null,
           earDistPx: earDist,
           shoulderWidthPx: null,
+          shoulderMidYNorm: null,
+          noseYNorm: nose.y / frameHeight,
           noseOffsetRatio,
         },
       };
@@ -225,7 +358,11 @@ export function evaluateFrame(landmarks, frameWidth, frameHeight, baseline) {
       status: "NO_SIGNAL",
       noSignalReason: "Shoulders not visible",
       hasShoulders: false,
+      lookingAway: false,
       isForward: true,
+      isStretching,
+      nosePx: nose,
+      shoulderMidPx: null,
       metrics: {
         H: null,
         T: null,
@@ -234,42 +371,22 @@ export function evaluateFrame(landmarks, frameWidth, frameHeight, baseline) {
         F: null,
         earDistPx: earDist,
         shoulderWidthPx: null,
+        shoulderMidYNorm: null,
+        noseYNorm: nose.y / frameHeight,
         noseOffsetRatio,
       },
     };
   }
 
-  const shoulderL = toPixelPoint(lmShoulderL, frameWidth, frameHeight);
-  const shoulderR = toPixelPoint(lmShoulderR, frameWidth, frameHeight);
-  const shoulderMid = {
-    x: (shoulderL.x + shoulderR.x) / 2,
-    y: (shoulderL.y + shoulderR.y) / 2,
-  };
-  const shoulderWidth = Math.hypot(
-    shoulderR.x - shoulderL.x,
-    shoulderR.y - shoulderL.y,
-  );
-
-  if (shoulderWidth <= 1e-6) {
-    return {
-      status: "NO_SIGNAL",
-      noSignalReason: "Invalid shoulder geometry",
-      hasShoulders: false,
-      isForward: true,
-      metrics: null,
-    };
-  }
-
-  const H = (shoulderMid.y - earMid.y) / shoulderWidth;
-  const T = computeShoulderAngleDeg(shoulderL, shoulderR);
-  const W = shoulderWidth / frameWidth;
-  const F = earDist / shoulderWidth;
-
   return {
     status: "OK",
     noSignalReason: null,
     hasShoulders: true,
+    lookingAway: false,
     isForward: true,
+    isStretching,
+    nosePx: nose,
+    shoulderMidPx: shoulderMid,
     metrics: {
       H,
       T,
@@ -278,38 +395,44 @@ export function evaluateFrame(landmarks, frameWidth, frameHeight, baseline) {
       F,
       earDistPx: earDist,
       shoulderWidthPx: shoulderWidth,
+      shoulderMidYNorm: shoulderMid.y / frameHeight,
+      noseYNorm: nose.y / frameHeight,
       noseOffsetRatio,
     },
   };
 }
 
-export function getBadPostureReasons(rolling, baseline) {
+export function getBadPostureReasons(rolling, baseline, { lookingAway = false } = {}) {
   const reasons = [];
 
   if (!rolling.hasShoulders) {
-    if (rolling.E > BAD_THRESHOLDS.E_MAX_RATIO * baseline.E) {
+    if (!lookingAway && rolling.E > BAD_THRESHOLDS.E_MAX_RATIO * baseline.E) {
       const pct = (rolling.E / baseline.E) * 100;
       reasons.push(`Shoulders missing & E above 115% (${pct.toFixed(1)}%)`);
     }
     return reasons;
   }
 
-  if (rolling.H < BAD_THRESHOLDS.H_MIN_RATIO * baseline.H) {
+  if (rolling.H !== null && rolling.H < BAD_THRESHOLDS.H_MIN_RATIO * baseline.H) {
     const pct = (rolling.H / baseline.H) * 100;
     reasons.push(`H below 85% (${pct.toFixed(1)}%)`);
   }
-  const tDiff = Math.abs(rolling.T - baseline.T);
-  if (tDiff > BAD_THRESHOLDS.T_MAX_DIFF_DEG) {
-    reasons.push(`T differs > 8° (${tDiff.toFixed(1)}°)`);
+  if (rolling.T !== null) {
+    const tDiff = Math.abs(rolling.T - baseline.T);
+    if (tDiff > BAD_THRESHOLDS.T_MAX_DIFF_DEG) {
+      reasons.push(`T differs > 8° (${tDiff.toFixed(1)}°)`);
+    }
   }
-  if (rolling.W > BAD_THRESHOLDS.W_MAX_RATIO * baseline.W) {
-    const pct = (rolling.W / baseline.W) * 100;
-    reasons.push(`W above 115% (${pct.toFixed(1)}%)`);
-  } else if (rolling.W < BAD_THRESHOLDS.W_MIN_RATIO * baseline.W) {
-    const pct = (rolling.W / baseline.W) * 100;
-    reasons.push(`W below 80% (${pct.toFixed(1)}%)`);
+  if (rolling.W !== null) {
+    if (rolling.W > BAD_THRESHOLDS.W_MAX_RATIO * baseline.W) {
+      const pct = (rolling.W / baseline.W) * 100;
+      reasons.push(`W above 115% (${pct.toFixed(1)}%)`);
+    } else if (rolling.W < BAD_THRESHOLDS.W_MIN_RATIO * baseline.W) {
+      const pct = (rolling.W / baseline.W) * 100;
+      reasons.push(`W below 80% (${pct.toFixed(1)}%)`);
+    }
   }
-  if (rolling.F > BAD_THRESHOLDS.F_MAX_RATIO * baseline.F) {
+  if (rolling.F !== null && rolling.F > BAD_THRESHOLDS.F_MAX_RATIO * baseline.F) {
     const pct = (rolling.F / baseline.F) * 100;
     reasons.push(`F above 112% (${pct.toFixed(1)}%)`);
   }
@@ -317,8 +440,15 @@ export function getBadPostureReasons(rolling, baseline) {
   return reasons;
 }
 
-export function isRecoveredToGood(rolling, baseline) {
-  if (!rolling.hasShoulders) {
+export function isRecoveredToGood(rolling, baseline, { lookingAway = false } = {}) {
+  if (
+    lookingAway ||
+    !rolling.hasShoulders ||
+    rolling.H === null ||
+    rolling.T === null ||
+    rolling.W === null ||
+    rolling.F === null
+  ) {
     return false;
   }
   const wRatio = rolling.W / baseline.W;
@@ -329,6 +459,56 @@ export function isRecoveredToGood(rolling, baseline) {
     wRatio <= RECOVERY_THRESHOLDS.W_MAX_RATIO &&
     rolling.F < RECOVERY_THRESHOLDS.F_MAX_RATIO * baseline.F
   );
+}
+
+export class TimedPauseLimiter {
+  constructor(maxPauseMs, resetAbsenceMs = PAUSE_RESET_ABSENCE_MS) {
+    this.maxPauseMs = maxPauseMs;
+    this.resetAbsenceMs = resetAbsenceMs;
+    this.startMs = null;
+    this.locked = false;
+    this.absentSinceMs = null;
+  }
+
+  reset() {
+    this.startMs = null;
+    this.locked = false;
+    this.absentSinceMs = null;
+  }
+
+  update(conditionActive, nowMs) {
+    if (conditionActive) {
+      this.absentSinceMs = null;
+      if (this.locked) {
+        return { paused: false, locked: true, elapsedMs: this.maxPauseMs };
+      }
+      if (this.startMs === null) {
+        this.startMs = nowMs;
+      }
+      const elapsedMs = Math.max(0, nowMs - this.startMs);
+      if (elapsedMs <= this.maxPauseMs) {
+        return { paused: true, locked: false, elapsedMs };
+      }
+      this.locked = true;
+      return { paused: false, locked: true, elapsedMs: this.maxPauseMs };
+    }
+
+    if (this.startMs === null && !this.locked) {
+      this.absentSinceMs = null;
+      return { paused: false, locked: false, elapsedMs: 0 };
+    }
+
+    if (this.absentSinceMs === null) {
+      this.absentSinceMs = nowMs;
+    }
+    if (nowMs - this.absentSinceMs >= this.resetAbsenceMs) {
+      this.reset();
+      return { paused: false, locked: false, elapsedMs: 0 };
+    }
+
+    const elapsedMs = this.startMs !== null ? Math.max(0, nowMs - this.startMs) : 0;
+    return { paused: false, locked: this.locked, elapsedMs };
+  }
 }
 
 function getDefaultStorage() {
@@ -342,8 +522,9 @@ function getDefaultStorage() {
 }
 
 export class PostureTracker {
-  constructor(storage = getDefaultStorage()) {
+  constructor(storage = getDefaultStorage(), initialMode = "demo") {
     this.storage = storage;
+    this.mode = initialMode === "work" ? "work" : "demo";
 
     this.state = "UNCALIBRATED"; // UNCALIBRATED | CALIBRATING | GOOD | BAD | MISSION_FAILED
     this.baseline = null;
@@ -371,7 +552,37 @@ export class PostureTracker {
     this.goodHoldMs = 0;
     this.activeReasons = [];
     this.triggerReasons = [];
-    this.lastPausePostureDamage = false;
+
+    // Ergonomic states & pauses
+    this.lookingAway = false;
+    this.lookingAwayWithoutShoulders = false;
+    this.straightenUp = false;
+    this.pauseReason = null;
+
+    this.motionHistory = [];
+    this.movingActive = false;
+    this.stillSinceMs = null;
+
+    this.stretchLimiter = new TimedPauseLimiter(STRETCH_MAX_PAUSE_MS);
+    this.bendLimiter = new TimedPauseLimiter(BEND_MAX_PAUSE_MS);
+    this.stretchPaused = false;
+    this.bendPaused = false;
+    this.bendLocked = false;
+    this.drinkPaused = false;
+
+    this.noSignalSinceMs = null;
+    this.needsSettleAfterNoSignal = false;
+    this.settleUntilMs = null;
+    this.settling = false;
+  }
+
+  getBadHoldLimitMs() {
+    return MODE_BAD_HOLD_MS[this.mode] ?? MODE_BAD_HOLD_MS.demo;
+  }
+
+  setMode(mode) {
+    this.mode = mode === "work" ? "work" : "demo";
+    return this.getSnapshot();
   }
 
   #loadBestStreak() {
@@ -398,14 +609,37 @@ export class PostureTracker {
     }
   }
 
-  pauseForHiddenTab() {
-    this.lastTickMs = null;
+  #clearTimersAndRolling() {
+    this.rollingSamples = [];
+    this.rollingMetrics = null;
     this.badConditionSinceMs = null;
     this.goodConditionSinceMs = null;
     this.badHoldMs = 0;
     this.goodHoldMs = 0;
-    this.rollingSamples = [];
-    this.rollingMetrics = null;
+    this.straightenUp = false;
+  }
+
+  #clearMotionAndPauses() {
+    this.motionHistory = [];
+    this.movingActive = false;
+    this.stillSinceMs = null;
+    this.stretchLimiter.reset();
+    this.bendLimiter.reset();
+    this.stretchPaused = false;
+    this.bendPaused = false;
+    this.bendLocked = false;
+    this.drinkPaused = false;
+    this.pauseReason = null;
+    this.settling = false;
+    this.settleUntilMs = null;
+    this.needsSettleAfterNoSignal = false;
+    this.noSignalSinceMs = null;
+  }
+
+  pauseForHiddenTab() {
+    this.lastTickMs = null;
+    this.#clearTimersAndRolling();
+    this.#clearMotionAndPauses();
   }
 
   restart() {
@@ -415,19 +649,31 @@ export class PostureTracker {
     this.hull = MAX_HULL;
     this.streak = 0;
     this.lastTickMs = null;
-    this.rollingSamples = [];
-    this.rollingMetrics = null;
     this.calibrationStartMs = null;
     this.calibrationSamples = [];
     this.calibrationElapsedMs = 0;
     this.calibrationError = null;
-    this.badConditionSinceMs = null;
-    this.goodConditionSinceMs = null;
-    this.badHoldMs = 0;
-    this.goodHoldMs = 0;
     this.activeReasons = [];
     this.triggerReasons = [];
-    this.lastPausePostureDamage = false;
+    this.lookingAway = false;
+    this.lookingAwayWithoutShoulders = false;
+    this.#clearTimersAndRolling();
+    this.#clearMotionAndPauses();
+    return this.getSnapshot();
+  }
+
+  resetRunKeepingBaseline() {
+    this.shield = MAX_SHIELD;
+    this.hull = MAX_HULL;
+    this.streak = 0;
+    this.lastTickMs = null;
+    this.activeReasons = [];
+    this.triggerReasons = [];
+    this.lookingAway = false;
+    this.lookingAwayWithoutShoulders = false;
+    this.state = this.baseline ? "GOOD" : "UNCALIBRATED";
+    this.#clearTimersAndRolling();
+    this.#clearMotionAndPauses();
     return this.getSnapshot();
   }
 
@@ -442,15 +688,12 @@ export class PostureTracker {
     this.calibrationSamples = [];
     this.calibrationError = null;
     this.calibrationElapsedMs = 0;
-    this.rollingSamples = [];
-    this.rollingMetrics = null;
-    this.badConditionSinceMs = null;
-    this.goodConditionSinceMs = null;
-    this.badHoldMs = 0;
-    this.goodHoldMs = 0;
     this.activeReasons = [];
     this.triggerReasons = [];
-    this.lastPausePostureDamage = false;
+    this.lookingAway = false;
+    this.lookingAwayWithoutShoulders = false;
+    this.#clearTimersAndRolling();
+    this.#clearMotionAndPauses();
     return true;
   }
 
@@ -469,6 +712,10 @@ export class PostureTracker {
     }
 
     const rollE = median(this.rollingSamples.map((s) => s.E));
+    const noseYVals = this.rollingSamples
+      .map((s) => s.noseYNorm)
+      .filter((v) => v !== null && v !== undefined);
+    const rollNoseY = noseYVals.length > 0 ? median(noseYVals) : null;
     const shoulderSamples = this.rollingSamples.filter((s) => s.hasShoulders);
     const hasShoulders =
       shoulderSamples.length > 0 &&
@@ -482,17 +729,30 @@ export class PostureTracker {
         W: null,
         E: rollE,
         F: null,
+        noseYNorm: rollNoseY,
+        shoulderMidYNorm: null,
         count: this.rollingSamples.length,
       };
     }
 
+    const hVals = shoulderSamples.map((s) => s.H).filter((v) => v !== null);
+    const tVals = shoulderSamples.map((s) => s.T).filter((v) => v !== null);
+    const wVals = shoulderSamples.map((s) => s.W).filter((v) => v !== null);
+    const fVals = shoulderSamples.map((s) => s.F).filter((v) => v !== null);
+    const shoulderYVals = shoulderSamples
+      .map((s) => s.shoulderMidYNorm)
+      .filter((v) => v !== null && v !== undefined);
+
     return {
       hasShoulders: true,
-      H: median(shoulderSamples.map((s) => s.H)),
-      T: median(shoulderSamples.map((s) => s.T)),
-      W: median(shoulderSamples.map((s) => s.W)),
+      H: hVals.length > 0 ? median(hVals) : null,
+      T: tVals.length > 0 ? median(tVals) : null,
+      W: wVals.length > 0 ? median(wVals) : null,
       E: rollE,
-      F: median(shoulderSamples.map((s) => s.F)),
+      F: fVals.length > 0 ? median(fVals) : null,
+      noseYNorm: rollNoseY,
+      shoulderMidYNorm:
+        shoulderYVals.length > 0 ? median(shoulderYVals) : null,
       count: this.rollingSamples.length,
     };
   }
@@ -510,6 +770,7 @@ export class PostureTracker {
     const ws = this.calibrationSamples.map((s) => s.W);
     const es = this.calibrationSamples.map((s) => s.E);
     const fs = this.calibrationSamples.map((s) => s.F);
+    const shoulderYs = this.calibrationSamples.map((s) => s.shoulderMidYNorm);
 
     const medH = median(hs);
     const hStd = stdDev(hs);
@@ -527,6 +788,7 @@ export class PostureTracker {
       W: median(ws),
       E: median(es),
       F: median(fs),
+      shoulderMidYNorm: median(shoulderYs),
       frameCount: count,
       hStdRatio,
     };
@@ -535,15 +797,12 @@ export class PostureTracker {
     this.hull = MAX_HULL;
     this.streak = 0;
     this.state = "GOOD";
-    this.rollingSamples = [];
-    this.rollingMetrics = null;
-    this.badConditionSinceMs = null;
-    this.goodConditionSinceMs = null;
-    this.badHoldMs = 0;
-    this.goodHoldMs = 0;
     this.activeReasons = [];
     this.triggerReasons = [];
-    this.lastPausePostureDamage = false;
+    this.lookingAway = false;
+    this.lookingAwayWithoutShoulders = false;
+    this.#clearTimersAndRolling();
+    this.#clearMotionAndPauses();
   }
 
   applyDrinkBonus() {
@@ -559,14 +818,79 @@ export class PostureTracker {
     return this.getSnapshot();
   }
 
-  #applyElapsedTelemetry(dtMs, pausePostureDamage = false) {
+  #updateMotionPause(evaluation, frameWidth, nowMs) {
+    while (
+      this.motionHistory.length > 0 &&
+      nowMs - this.motionHistory[0].t > MOVING_WINDOW_MS
+    ) {
+      this.motionHistory.shift();
+    }
+
+    const curWidth = evaluation.metrics?.shoulderWidthPx;
+    const baseWidth = this.baseline ? this.baseline.W * frameWidth : null;
+    const refWidth =
+      curWidth && baseWidth
+        ? Math.max(curWidth, baseWidth)
+        : (curWidth ?? baseWidth);
+
+    let isMovingNow = false;
+    if (refWidth && refWidth > 0) {
+      let maxDisp = 0;
+      for (const prev of this.motionHistory) {
+        if (evaluation.nosePx && prev.nosePx) {
+          maxDisp = Math.max(
+            maxDisp,
+            Math.hypot(
+              evaluation.nosePx.x - prev.nosePx.x,
+              evaluation.nosePx.y - prev.nosePx.y,
+            ),
+          );
+        }
+        if (evaluation.shoulderMidPx && prev.shoulderMidPx) {
+          maxDisp = Math.max(
+            maxDisp,
+            Math.hypot(
+              evaluation.shoulderMidPx.x - prev.shoulderMidPx.x,
+              evaluation.shoulderMidPx.y - prev.shoulderMidPx.y,
+            ),
+          );
+        }
+      }
+      if (maxDisp > MOVING_THRESHOLD_SHOULDERS * refWidth) {
+        isMovingNow = true;
+      }
+    }
+
+    this.motionHistory.push({
+      t: nowMs,
+      nosePx: evaluation.nosePx,
+      shoulderMidPx: evaluation.shoulderMidPx,
+    });
+
+    if (isMovingNow) {
+      this.movingActive = true;
+      this.stillSinceMs = null;
+    } else if (this.movingActive) {
+      if (this.stillSinceMs === null) {
+        this.stillSinceMs = nowMs;
+      }
+      if (nowMs - this.stillSinceMs >= MOVING_STILL_RESET_MS) {
+        this.movingActive = false;
+        this.stillSinceMs = null;
+      }
+    }
+
+    return this.movingActive;
+  }
+
+  #applyElapsedTelemetry(dtMs, { pauseDamage = false, noHullRestore = false } = {}) {
     if (dtMs <= 0) {
       return;
     }
     const dtSec = dtMs / 1000;
 
     if (this.state === "BAD") {
-      if (pausePostureDamage) {
+      if (pauseDamage) {
         return;
       }
       const drain = BAD_DRAIN_PER_SEC * dtSec;
@@ -579,7 +903,7 @@ export class PostureTracker {
         this.hull = 0;
         this.state = "MISSION_FAILED";
       }
-    } else if (this.state === "GOOD") {
+    } else if (this.state === "GOOD" && !noHullRestore) {
       this.hull = Math.min(
         MAX_HULL,
         this.hull + GOOD_HULL_RESTORE_PER_SEC * dtSec,
@@ -587,7 +911,7 @@ export class PostureTracker {
     }
   }
 
-  #getStatusText(pausePostureDamage = false) {
+  #getStatusText(pauseActive) {
     if (this.state === "MISSION_FAILED") {
       return "Mission Failed";
     }
@@ -600,8 +924,17 @@ export class PostureTracker {
     if (this.signal === "NO SIGNAL") {
       return "Frozen (NO SIGNAL)";
     }
-    if (pausePostureDamage) {
-      return "Damage Paused";
+    if (this.settling) {
+      return "Settling…";
+    }
+    if (pauseActive) {
+      return `Paused (${this.pauseReason || "Active"})`;
+    }
+    if (this.lookingAway) {
+      return this.state === "BAD" ? "Looking away (Draining)" : "Looking away";
+    }
+    if (this.straightenUp) {
+      return "Straighten up";
     }
     if (this.state === "BAD") {
       return "Slouching (Draining)";
@@ -620,7 +953,7 @@ export class PostureTracker {
       };
     }
 
-    const pausePostureDamage = Boolean(options?.pausePostureDamage);
+    const drinkPause = Boolean(options?.pausePostureDamage);
     const dtMs =
       this.lastTickMs === null
         ? 0
@@ -641,6 +974,7 @@ export class PostureTracker {
       const validCalibrationFrame =
         evaluation.status === "OK" &&
         evaluation.hasShoulders &&
+        !evaluation.lookingAway &&
         Math.abs(evaluation.metrics.T) < CALIBRATION_MAX_T_DEG;
 
       if (evaluation.status === "OK") {
@@ -666,22 +1000,50 @@ export class PostureTracker {
     if (evaluation.status === "NO_SIGNAL") {
       this.signal = "NO SIGNAL";
       this.noSignalReason = evaluation.noSignalReason;
-      // NO SIGNAL clears timers and the median buffer, and freezes shield/hull.
-      this.rollingSamples = [];
-      this.rollingMetrics = null;
-      this.badConditionSinceMs = null;
-      this.goodConditionSinceMs = null;
-      this.badHoldMs = 0;
-      this.goodHoldMs = 0;
-      this.lastPausePostureDamage = false;
+      this.lookingAway = false;
+      this.lookingAwayWithoutShoulders = false;
+
+      if (this.noSignalSinceMs === null) {
+        this.noSignalSinceMs = nowMs;
+      }
+
+      const outageMs = nowMs - this.noSignalSinceMs;
+      if (outageMs <= NO_SIGNAL_CLEAR_MS) {
+        // Under 1 s: keep timers frozen at their accumulated hold progress.
+        if (this.badConditionSinceMs !== null) {
+          this.badConditionSinceMs = nowMs - this.badHoldMs;
+        }
+        if (this.goodConditionSinceMs !== null) {
+          this.goodConditionSinceMs = nowMs - this.goodHoldMs;
+        }
+      } else {
+        // Longer than 1 s: clear timers and median buffer, arm 2 s settle on return.
+        this.#clearTimersAndRolling();
+        this.motionHistory = [];
+        this.movingActive = false;
+        this.stillSinceMs = null;
+        this.needsSettleAfterNoSignal = true;
+      }
+
       return {
         ...this.getSnapshot(),
         enteredBad: false,
       };
     }
 
+    // Signal returned OK
+    this.noSignalSinceMs = null;
+    if (this.needsSettleAfterNoSignal) {
+      this.needsSettleAfterNoSignal = false;
+      this.settleUntilMs = nowMs + SETTLE_DURATION_MS;
+    }
+
     this.signal = "OK";
     this.noSignalReason = null;
+    this.lookingAway = evaluation.lookingAway;
+    this.lookingAwayWithoutShoulders =
+      evaluation.lookingAway && !evaluation.hasShoulders;
+
     this.rollingSamples.push({
       t: nowMs,
       hasShoulders: evaluation.hasShoulders,
@@ -697,24 +1059,82 @@ export class PostureTracker {
       };
     }
 
-    this.lastPausePostureDamage = pausePostureDamage;
-    const badReasons = getBadPostureReasons(this.rollingMetrics, this.baseline);
+    this.settling =
+      this.settleUntilMs !== null && nowMs < this.settleUntilMs;
+    if (!this.settling) {
+      this.settleUntilMs = null;
+    }
+
+    const movingPause = this.#updateMotionPause(evaluation, frameWidth, nowMs);
+    const stretchState = this.stretchLimiter.update(evaluation.isStretching, nowMs);
+    this.stretchPaused = stretchState.paused;
+
+    const effectiveShoulderYNorm =
+      this.rollingMetrics.shoulderMidYNorm !== null &&
+      this.rollingMetrics.shoulderMidYNorm !== undefined
+        ? Math.max(
+            this.baseline.shoulderMidYNorm,
+            this.rollingMetrics.shoulderMidYNorm,
+          )
+        : this.baseline.shoulderMidYNorm;
+
+    const isBendingNow =
+      (this.rollingMetrics.H !== null &&
+        this.rollingMetrics.H !== undefined &&
+        this.rollingMetrics.H < BEND_H_MIN_RATIO * this.baseline.H) ||
+      (this.rollingMetrics.noseYNorm !== null &&
+        this.rollingMetrics.noseYNorm !== undefined &&
+        this.rollingMetrics.noseYNorm > effectiveShoulderYNorm);
+
+    const bendState = this.bendLimiter.update(isBendingNow, nowMs);
+    this.bendPaused = bendState.paused;
+    this.bendLocked = Boolean(isBendingNow && bendState.locked);
+    this.drinkPaused = drinkPause;
+
+    let pauseReason = null;
+    if (this.settling) pauseReason = "Settling";
+    else if (this.drinkPaused) pauseReason = "Drinking";
+    else if (movingPause) pauseReason = "Moving";
+    else if (this.stretchPaused) pauseReason = "Stretching";
+    else if (this.bendPaused) pauseReason = "Bending";
+
+    this.pauseReason = pauseReason;
+    const isPaused = pauseReason !== null || this.lookingAwayWithoutShoulders;
+
+    const badReasons = getBadPostureReasons(this.rollingMetrics, this.baseline, {
+      lookingAway: this.lookingAway,
+    });
+    if (this.bendLocked) {
+      badReasons.push("Bending (> 8s limit)");
+    }
     this.activeReasons = badReasons;
 
+    const badHoldLimitMs = this.getBadHoldLimitMs();
     let enteredBad = false;
 
-    if (this.state === "GOOD") {
-      if (pausePostureDamage) {
-        this.badConditionSinceMs = null;
-        this.badHoldMs = 0;
-      } else if (badReasons.length > 0) {
+    if (isPaused) {
+      // Freeze bad/good hold timers while paused (neither gain nor lose hold progress).
+      if (this.badConditionSinceMs !== null) {
+        this.badConditionSinceMs = nowMs - this.badHoldMs;
+      }
+      if (this.goodConditionSinceMs !== null) {
+        this.goodConditionSinceMs = nowMs - this.goodHoldMs;
+      }
+      this.straightenUp = false;
+    } else if (this.state === "GOOD") {
+      if (badReasons.length > 0) {
         if (this.badConditionSinceMs === null) {
           this.badConditionSinceMs = nowMs;
         }
         this.badHoldMs = nowMs - this.badConditionSinceMs;
-        if (this.badHoldMs >= BAD_POSTURE_HOLD_MS) {
+        this.straightenUp =
+          this.badHoldMs >= badHoldLimitMs * 0.5 &&
+          this.badHoldMs < badHoldLimitMs;
+
+        if (this.badHoldMs >= badHoldLimitMs) {
           this.state = "BAD";
           enteredBad = true;
+          this.straightenUp = false;
           this.triggerReasons = [...badReasons];
           this.goodConditionSinceMs = null;
           this.goodHoldMs = 0;
@@ -722,13 +1142,19 @@ export class PostureTracker {
       } else {
         this.badConditionSinceMs = null;
         this.badHoldMs = 0;
+        this.straightenUp = false;
       }
     } else if (this.state === "BAD") {
+      this.straightenUp = false;
       if (badReasons.length > 0) {
         this.triggerReasons = [...badReasons];
       }
 
-      if (isRecoveredToGood(this.rollingMetrics, this.baseline)) {
+      if (
+        isRecoveredToGood(this.rollingMetrics, this.baseline, {
+          lookingAway: this.lookingAway,
+        })
+      ) {
         if (this.goodConditionSinceMs === null) {
           this.goodConditionSinceMs = nowMs;
         }
@@ -747,7 +1173,10 @@ export class PostureTracker {
       }
     }
 
-    this.#applyElapsedTelemetry(dtMs, pausePostureDamage);
+    this.#applyElapsedTelemetry(dtMs, {
+      pauseDamage: isPaused,
+      noHullRestore: this.lookingAway || isPaused,
+    });
 
     return {
       ...this.getSnapshot(),
@@ -761,14 +1190,22 @@ export class PostureTracker {
       this.state === "CALIBRATING" ||
       this.state === "MISSION_FAILED" ||
       this.signal === "NO SIGNAL";
-    const damagePaused = Boolean(this.lastPausePostureDamage) && !frozen;
+    const pauseActive =
+      !frozen &&
+      (this.pauseReason !== null || this.lookingAwayWithoutShoulders);
 
     return {
+      mode: this.mode,
+      badHoldLimitMs: this.getBadHoldLimitMs(),
       state: this.state,
       signal: this.signal,
-      status: this.#getStatusText(damagePaused),
+      status: this.#getStatusText(pauseActive),
       frozen,
-      damagePaused,
+      damagePaused: pauseActive,
+      pauseReason: this.pauseReason,
+      settling: this.settling,
+      lookingAway: this.lookingAway,
+      straightenUp: this.straightenUp,
       shield: this.shield,
       hull: this.hull,
       streak: this.streak,

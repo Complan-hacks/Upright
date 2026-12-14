@@ -143,6 +143,11 @@ body {
   border-color: rgba(251, 191, 36, 0.45);
 }
 
+.ctrl-btn.is-work {
+  color: var(--cyan);
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
 .primary-btn {
   border: none;
   background: var(--cyan);
@@ -356,11 +361,36 @@ body {
   color: var(--warn);
 }
 
+.looking-away-pill {
+  top: 16px;
+  left: 16px;
+  border: 1px solid rgba(251, 191, 36, 0.75);
+  color: var(--warn);
+}
+
+.straighten-pill {
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1px solid rgba(251, 191, 36, 0.9);
+  background: rgba(251, 191, 36, 0.16);
+  color: var(--warn);
+  font-size: 1rem;
+}
+
 .eye-warning-pill {
   bottom: 16px;
   left: 16px;
   border: 1px solid rgba(56, 189, 248, 0.8);
   color: var(--cyan);
+}
+
+.coolant-pill {
+  bottom: 16px;
+  right: 16px;
+  border: 1px solid rgba(52, 211, 153, 0.85);
+  background: rgba(52, 211, 153, 0.16);
+  color: var(--good);
 }
 
 .modal-overlay {

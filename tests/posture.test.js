@@ -164,13 +164,28 @@ test("NO SIGNAL clears timers and median buffer; W < 80% triggers BAD; W 85%-110
   assert.ok(tracker.getSnapshot().badHoldMs > 0);
   assert.ok(tracker.getSnapshot().rollingMetrics !== null);
 
-  // NO SIGNAL clears timers and rolling median buffer
+  // NO SIGNAL under 1s keeps timers; > 1s clears timers and rolling median buffer
   t += 100;
-  tracker.update(undefined, 1000, 1000, t);
+  tracker.update(undefined, 1000, 1000, t); // outage starts
+  t += 500;
+  tracker.update(undefined, 1000, 1000, t); // 500ms <= 1000ms
   let snap = tracker.getSnapshot();
+  assert.equal(snap.signal, "NO SIGNAL");
+  assert.ok(snap.badHoldMs > 0);
+
+  t += 600;
+  tracker.update(undefined, 1000, 1000, t); // 1100ms > 1000ms
+  snap = tracker.getSnapshot();
   assert.equal(snap.signal, "NO SIGNAL");
   assert.equal(snap.badHoldMs, 0);
   assert.equal(snap.rollingMetrics, null);
+
+  // Return OK -> 2s settle window before bad hold begins
+  for (let i = 1; i <= 20; i++) {
+    t += 100;
+    tracker.update(narrowLm, 1000, 1000, t);
+  }
+  assert.equal(tracker.getSnapshot().state, "GOOD");
 
   // 4s continuous narrow W -> enters BAD with enteredBad=true once
   let enteredBadCount = 0;
@@ -298,4 +313,399 @@ test("Bug 2: pauseForHiddenTab clears hold timers, condition timestamps, and rol
   assert.equal(tracker.goodHoldMs, 0);
   assert.equal(tracker.rollingSamples.length, 0);
   assert.equal(tracker.rollingMetrics, null);
+});
+
+test("Items 1 & 2: halfway 'Straighten up' warning with no damage until full hold; Demo (3s) vs Work (15s)", () => {
+  const tracker = new PostureTracker(null, "demo");
+  let t = calibrateBaseline(tracker, 0);
+  const slouchLm = makeLandmarks({
+    earL: { x: 0.55, y: 0.32, visibility: 0.95 },
+    earR: { x: 0.45, y: 0.32, visibility: 0.95 },
+  });
+
+  // 1.4s bad hold (< 1.5s halfway in Demo) -> no warning yet
+  for (let i = 1; i <= 15; i++) {
+    t += 100;
+    tracker.update(slouchLm, 1000, 1000, t);
+  }
+  let snap = tracker.getSnapshot();
+  assert.equal(snap.badHoldMs, 1400);
+  assert.equal(snap.straightenUp, false);
+  assert.equal(snap.state, "GOOD");
+  assert.equal(snap.shield, 100);
+
+  // 1.5s..2.8s bad hold -> Straighten up warning, STILL zero damage
+  for (let i = 1; i <= 14; i++) {
+    t += 100;
+    tracker.update(slouchLm, 1000, 1000, t);
+  }
+  snap = tracker.getSnapshot();
+  assert.equal(snap.straightenUp, true);
+  assert.equal(snap.state, "GOOD");
+  assert.equal(snap.shield, 100);
+
+  // Switch to Work mode (15s bad hold, halfway at 7.5s) -> warning clears until 7.5s
+  tracker.setMode("work");
+  t += 100;
+  snap = tracker.update(slouchLm, 1000, 1000, t);
+  assert.equal(snap.badHoldLimitMs, 15000);
+  assert.equal(snap.straightenUp, false);
+  assert.equal(snap.state, "GOOD");
+  assert.equal(snap.shield, 100);
+
+  // Reach 7.5s bad hold (currently at 2.9s -> +4.7s) -> Straighten up in Work mode, zero damage
+  for (let i = 1; i <= 47; i++) {
+    t += 100;
+    tracker.update(slouchLm, 1000, 1000, t);
+  }
+  snap = tracker.getSnapshot();
+  assert.equal(snap.straightenUp, true);
+  assert.equal(snap.state, "GOOD");
+  assert.equal(snap.shield, 100);
+
+  // Reach full 15s (currently at 7.6s -> +7.5s) -> enters BAD and starts draining
+  for (let i = 1; i <= 75; i++) {
+    t += 100;
+    tracker.update(slouchLm, 1000, 1000, t);
+  }
+  snap = tracker.getSnapshot();
+  assert.equal(snap.state, "BAD");
+  assert.ok(snap.shield < 100);
+});
+
+test("Item 3: head turned shows 'Looking away', blocks hull restore, and still judges T and W", () => {
+  const tracker = new PostureTracker(null, "demo");
+  let t = calibrateBaseline(tracker, 0);
+  const slouchLm = makeLandmarks({
+    earL: { x: 0.55, y: 0.32, visibility: 0.95 },
+    earR: { x: 0.45, y: 0.32, visibility: 0.95 },
+  });
+  const goodLm = makeLandmarks();
+
+  // Drain a tiny bit of hull first (put into BAD, drain past 100 shield -> ~99 hull, then recover)
+  for (let i = 1; i <= 240; i++) {
+    t += 100;
+    tracker.update(slouchLm, 1000, 1000, t);
+  }
+  for (let i = 1; i <= 20; i++) {
+    t += 100;
+    tracker.update(goodLm, 1000, 1000, t);
+  }
+  assert.equal(tracker.getSnapshot().state, "GOOD");
+  const hullBeforeLookAway = tracker.getSnapshot().hull;
+  assert.ok(hullBeforeLookAway < 100);
+
+  // Head turned (> 25% nose offset), shoulders level and normal W -> "Looking away", NO SIGNAL false, NO hull restore
+  const lookingAwayGoodShoulders = makeLandmarks({
+    nose: { x: 0.54, y: 0.25, visibility: 0.95 }, // 40% offset
+  });
+  for (let i = 1; i <= 20; i++) {
+    t += 100;
+    tracker.update(lookingAwayGoodShoulders, 1000, 1000, t);
+  }
+  let snap = tracker.getSnapshot();
+  assert.equal(snap.signal, "OK");
+  assert.equal(snap.lookingAway, true);
+  assert.equal(snap.state, "GOOD");
+  assert.equal(snap.hull, hullBeforeLookAway);
+
+  // Head turned + tilted shoulders (|T| > 8°) -> still judges T and enters BAD!
+  const lookingAwayTilted = makeLandmarks({
+    nose: { x: 0.54, y: 0.25, visibility: 0.95 },
+    shoulderL: { x: 0.65, y: 0.56, visibility: 0.95 },
+    shoulderR: { x: 0.35, y: 0.44, visibility: 0.95 },
+  });
+  for (let i = 1; i <= 40; i++) {
+    t += 100;
+    tracker.update(lookingAwayTilted, 1000, 1000, t);
+  }
+  snap = tracker.getSnapshot();
+  assert.equal(snap.lookingAway, true);
+  assert.equal(snap.state, "BAD");
+  assert.ok(snap.triggerReasons.some((r) => r.includes("T differs > 8°")));
+});
+
+test("Item 4: moving > 0.4 shoulder widths within 0.5s pauses judging until still for 1s", () => {
+  const tracker = new PostureTracker(null, "demo");
+  let t = calibrateBaseline(tracker, 0);
+  const goodLm = makeLandmarks();
+
+  // Seed motion history with current position
+  t += 100;
+  tracker.update(goodLm, 1000, 1000, t);
+
+  // Baseline shoulder width = 0.30 (300px in 1000x1000). Move nose/shoulders by 150px (> 0.4 * 300 = 120px) in 100ms
+  const movedSlouch = makeLandmarks({
+    nose: { x: 0.65, y: 0.25, visibility: 0.95 },
+    earL: { x: 0.70, y: 0.32, visibility: 0.95 },
+    earR: { x: 0.60, y: 0.32, visibility: 0.95 },
+    shoulderL: { x: 0.80, y: 0.5, visibility: 0.95 },
+    shoulderR: { x: 0.50, y: 0.5, visibility: 0.95 },
+  });
+
+  t += 100;
+  let snap = tracker.update(movedSlouch, 1000, 1000, t);
+  assert.equal(snap.pauseReason, "Moving");
+  assert.equal(snap.damagePaused, true);
+
+  // Still for 1.2s (0.5s window clears old pos + 0.7s < 1s still) -> still paused
+  for (let i = 1; i <= 12; i++) {
+    t += 100;
+    snap = tracker.update(movedSlouch, 1000, 1000, t);
+  }
+  assert.equal(snap.pauseReason, "Moving");
+  assert.equal(snap.badHoldMs, 0);
+
+  // Finish 1s still -> pause clears and judging resumes
+  for (let i = 1; i <= 5; i++) {
+    t += 100;
+    snap = tracker.update(movedSlouch, 1000, 1000, t);
+  }
+  assert.equal(snap.pauseReason, null);
+  assert.equal(snap.damagePaused, false);
+});
+
+test("Items 5 & 7: stretching (elbow above shoulder / wrist above ears) pauses max 15s, resets only after 2s gone", () => {
+  const tracker = new PostureTracker(null, "demo");
+  let t = calibrateBaseline(tracker, 0);
+
+  // Slouching + left elbow (13) above left shoulder (11)
+  const stretchSlouch = makeLandmarks({
+    earL: { x: 0.55, y: 0.32, visibility: 0.95 },
+    earR: { x: 0.45, y: 0.32, visibility: 0.95 },
+  });
+  stretchSlouch[LANDMARK_INDEX.LEFT_ELBOW] = { x: 0.7, y: 0.4, visibility: 0.95 }; // shoulder y is 0.5
+
+  t += 100;
+  let snap = tracker.update(stretchSlouch, 1000, 1000, t);
+  assert.equal(snap.pauseReason, "Stretching");
+
+  // Keep stretching for 14.9s -> still paused
+  for (let i = 1; i <= 149; i++) {
+    t += 100;
+    snap = tracker.update(stretchSlouch, 1000, 1000, t);
+  }
+  assert.equal(snap.pauseReason, "Stretching");
+
+  // Past 15s -> pause limit locks; resumes judging
+  for (let i = 1; i <= 3; i++) {
+    t += 100;
+    snap = tracker.update(stretchSlouch, 1000, 1000, t);
+  }
+  assert.equal(snap.pauseReason, null);
+
+  // Stop stretching for only 1s (< 2s), then stretch again (wrist above ears) -> still locked!
+  const normalSlouch = makeLandmarks({
+    earL: { x: 0.55, y: 0.32, visibility: 0.95 },
+    earR: { x: 0.45, y: 0.32, visibility: 0.95 },
+  });
+  for (let i = 1; i <= 10; i++) {
+    t += 100;
+    tracker.update(normalSlouch, 1000, 1000, t);
+  }
+  const wristStretch = makeLandmarks({
+    earL: { x: 0.55, y: 0.32, visibility: 0.95 },
+    earR: { x: 0.45, y: 0.32, visibility: 0.95 },
+  });
+  wristStretch[LANDMARK_INDEX.RIGHT_WRIST] = { x: 0.35, y: 0.2, visibility: 0.95 }; // above ear y=0.32
+  t += 100;
+  snap = tracker.update(wristStretch, 1000, 1000, t);
+  assert.equal(snap.pauseReason, null);
+
+  // Stop stretching for 2 continuous seconds -> lock resets so stretching pauses again
+  for (let i = 1; i <= 21; i++) {
+    t += 100;
+    tracker.update(normalSlouch, 1000, 1000, t);
+  }
+  t += 100;
+  snap = tracker.update(wristStretch, 1000, 1000, t);
+  assert.equal(snap.pauseReason, "Stretching");
+});
+
+test("Items 6 & 7: bending (H < 50% or nose below calibrated shoulder) pauses max 8s, then treats as bad; resets after 2s gone", () => {
+  const tracker = new PostureTracker(null, "demo");
+  let t = calibrateBaseline(tracker, 0);
+
+  // Nose drops below calibrated shoulder y (0.50 -> 0.56)
+  const bendLm = makeLandmarks({
+    nose: { x: 0.5, y: 0.56, visibility: 0.95 },
+    earL: { x: 0.55, y: 0.56, visibility: 0.95 },
+    earR: { x: 0.45, y: 0.56, visibility: 0.95 },
+  });
+
+  t += 100;
+  let snap = tracker.update(bendLm, 1000, 1000, t);
+  assert.equal(snap.pauseReason, "Bending");
+
+  // Paused for up to 8s
+  for (let i = 1; i <= 79; i++) {
+    t += 100;
+    snap = tracker.update(bendLm, 1000, 1000, t);
+  }
+  assert.equal(snap.pauseReason, "Bending");
+  assert.equal(snap.state, "GOOD");
+
+  // After 8s, treated as bad -> completes 3s bad hold and enters BAD
+  for (let i = 1; i <= 35; i++) {
+    t += 100;
+    snap = tracker.update(bendLm, 1000, 1000, t);
+  }
+  assert.equal(snap.pauseReason, null);
+  assert.equal(snap.state, "BAD");
+  assert.ok(snap.triggerReasons.some((r) => r.includes("Bending")));
+
+  // Good upright for 2.2s -> recovers and resets bend pause lock; gradual bend (0.04/step) avoids triggering Moving
+  const goodLm = makeLandmarks();
+  for (let i = 1; i <= 22; i++) {
+    t += 100;
+    tracker.update(goodLm, 1000, 1000, t);
+  }
+  // Slowly lower head (0.03 per 200ms -> <= 0.09 in 400ms < 0.12 threshold) below shoulder height (0.50)
+  for (const y of [0.28, 0.31, 0.34, 0.37, 0.4, 0.43, 0.46, 0.49, 0.52]) {
+    t += 200;
+    snap = tracker.update(
+      makeLandmarks({
+        nose: { x: 0.5, y, visibility: 0.95 },
+        earL: { x: 0.55, y, visibility: 0.95 },
+        earR: { x: 0.45, y, visibility: 0.95 },
+      }),
+      1000,
+      1000,
+      t,
+    );
+  }
+  assert.equal(snap.pauseReason, "Bending");
+});
+
+test("Item 8: NO SIGNAL < 1s keeps timers; > 1s clears timers and gives 2s settle on return", () => {
+  const tracker = new PostureTracker(null, "demo");
+  let t = calibrateBaseline(tracker, 0);
+  const slouchLm = makeLandmarks({
+    earL: { x: 0.55, y: 0.32, visibility: 0.95 },
+    earR: { x: 0.45, y: 0.32, visibility: 0.95 },
+  });
+
+  // Build 2.0s of badHold
+  for (let i = 1; i <= 26; i++) {
+    t += 100;
+    tracker.update(slouchLm, 1000, 1000, t);
+  }
+  const holdBefore = tracker.getSnapshot().badHoldMs;
+  assert.ok(holdBefore >= 1800 && holdBefore < 3000);
+
+  // 800ms NO SIGNAL (< 1s): keeps timers
+  for (let i = 1; i <= 8; i++) {
+    t += 100;
+    tracker.update(undefined, 1000, 1000, t);
+  }
+  assert.equal(tracker.getSnapshot().badHoldMs, holdBefore);
+
+  // Resume OK -> finishes remaining hold (~1.0s) and enters BAD
+  for (let i = 1; i <= 15; i++) {
+    t += 100;
+    tracker.update(slouchLm, 1000, 1000, t);
+  }
+  assert.equal(tracker.getSnapshot().state, "BAD");
+
+  // Recover to GOOD
+  const goodLm = makeLandmarks();
+  for (let i = 1; i <= 20; i++) {
+    t += 100;
+    tracker.update(goodLm, 1000, 1000, t);
+  }
+  assert.equal(tracker.getSnapshot().state, "GOOD");
+
+  // Build 1.5s badHold, then NO SIGNAL for 1.2s (> 1s) -> clears timers and enters 2s settle on return
+  for (let i = 1; i <= 20; i++) {
+    t += 100;
+    tracker.update(slouchLm, 1000, 1000, t);
+  }
+  assert.ok(tracker.getSnapshot().badHoldMs > 0);
+  for (let i = 1; i <= 12; i++) {
+    t += 100;
+    tracker.update(undefined, 1000, 1000, t);
+  }
+  assert.equal(tracker.getSnapshot().badHoldMs, 0);
+
+  // First 1.8s back -> settling (no badHold accumulation!)
+  for (let i = 1; i <= 18; i++) {
+    t += 100;
+    const snap = tracker.update(slouchLm, 1000, 1000, t);
+    assert.equal(snap.settling, true);
+    assert.equal(snap.badHoldMs, 0);
+  }
+
+  // After 2s settle -> judging resumes
+  for (let i = 1; i <= 5; i++) {
+    t += 100;
+    tracker.update(slouchLm, 1000, 1000, t);
+  }
+  assert.equal(tracker.getSnapshot().settling, false);
+  assert.ok(tracker.getSnapshot().badHoldMs > 0);
+});
+
+test("Regression: slouching lower in frame (nose above current shoulders, rolling H >= 50%) is judged as slouch, not Bending", () => {
+  const tracker = new PostureTracker(null, "demo");
+  // Upright calibration: nose 0.35, ear 0.35, shoulderMidY 0.76, W=0.40 -> H = (0.76 - 0.35) / 0.40 = 1.025
+  let t = calibrateBaseline(tracker, 0, {
+    nose: { x: 0.5, y: 0.35, visibility: 0.95 },
+    earL: { x: 0.55, y: 0.35, visibility: 0.95 },
+    earR: { x: 0.45, y: 0.35, visibility: 0.95 },
+    shoulderL: { x: 0.7, y: 0.76, visibility: 0.95 },
+    shoulderR: { x: 0.3, y: 0.76, visibility: 0.95 },
+  });
+
+  // Slouch lower in chair: shoulders shift down to 0.87, nose drops to 0.78 (below calibrated 0.76,
+  // still above current 0.87), ear to 0.64 -> H = (0.87 - 0.64) / 0.40 = 0.575 (~56% of 1.025 baseline)
+  const lowSlouchLm = makeLandmarks({
+    nose: { x: 0.5, y: 0.78, visibility: 0.95 },
+    earL: { x: 0.55, y: 0.64, visibility: 0.95 },
+    earR: { x: 0.45, y: 0.64, visibility: 0.95 },
+    shoulderL: { x: 0.7, y: 0.87, visibility: 0.95 },
+    shoulderR: { x: 0.3, y: 0.87, visibility: 0.95 },
+  });
+
+  let snap;
+  for (let i = 1; i <= 35; i++) {
+    t += 100;
+    snap = tracker.update(lowSlouchLm, 1000, 1000, t);
+    assert.notEqual(snap.pauseReason, "Bending");
+  }
+  assert.equal(snap.state, "BAD");
+});
+
+test("Regression: compressed shoulder width uses baseline width for Moving threshold", () => {
+  const tracker = new PostureTracker(null, "demo");
+  // Baseline shoulder width = 0.40 -> 400px (0.4 * 400 = 160px threshold)
+  let t = calibrateBaseline(tracker, 0, {
+    shoulderL: { x: 0.7, y: 0.5, visibility: 0.95 },
+    shoulderR: { x: 0.3, y: 0.5, visibility: 0.95 },
+  });
+
+  t += 100;
+  tracker.update(
+    makeLandmarks({
+      nose: { x: 0.5, y: 0.25, visibility: 0.95 },
+      shoulderL: { x: 0.7, y: 0.5, visibility: 0.95 },
+      shoulderR: { x: 0.3, y: 0.5, visibility: 0.95 },
+    }),
+    1000,
+    1000,
+    t,
+  );
+
+  // Compressed apparent shoulder width (0.20 = 200px) with 120px nose shift (< 160px baseline threshold,
+  // though > 0.4 * 200 = 80px) must NOT falsely trigger Moving.
+  t += 100;
+  const snap = tracker.update(
+    makeLandmarks({
+      nose: { x: 0.5, y: 0.37, visibility: 0.95 },
+      shoulderL: { x: 0.6, y: 0.5, visibility: 0.95 },
+      shoulderR: { x: 0.4, y: 0.5, visibility: 0.95 },
+    }),
+    1000,
+    1000,
+    t,
+  );
+  assert.equal(snap.pauseReason, null);
 });

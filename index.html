@@ -18,6 +18,9 @@
 
         <div class="topbar-actions">
           <span class="debug-hint">Press <kbd>D</kbd> Debug</span>
+          <button id="mode-btn" class="ctrl-btn" type="button">
+            Mode: Demo (3s)
+          </button>
           <button id="mute-btn" class="ctrl-btn" type="button">
             Audio: On
           </button>
@@ -83,12 +86,29 @@
           <div id="no-signal-pill" class="hud-pill no-signal-pill hidden">
             NO SIGNAL
           </div>
+          <div id="looking-away-pill" class="hud-pill looking-away-pill hidden">
+            Looking away
+          </div>
+          <div
+            id="straighten-pill"
+            class="hud-pill straighten-pill hidden"
+            role="status"
+          >
+            Straighten up
+          </div>
           <div
             id="eye-warning-pill"
             class="hud-pill eye-warning-pill hidden"
             role="status"
           >
             Rest your eyes
+          </div>
+          <div
+            id="coolant-pill"
+            class="hud-pill coolant-pill hidden"
+            role="status"
+          >
+            Coolant Flush!
           </div>
 
           <div id="start-overlay" class="modal-overlay hidden">

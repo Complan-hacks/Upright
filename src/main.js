@@ -53,6 +53,7 @@ const deniedRetryBtnEl = document.getElementById("denied-retry-btn");
 const nocamRetryBtnEl = document.getElementById("nocam-retry-btn");
 
 const statusBadgeEl = document.getElementById("status-badge");
+const modeBtnEl = document.getElementById("mode-btn");
 const muteBtnEl = document.getElementById("mute-btn");
 const restartBtnEl = document.getElementById("restart-btn");
 const shieldValueEl = document.getElementById("shield-value");
@@ -65,7 +66,10 @@ const hudStatusValueEl = document.getElementById("hud-status-value");
 
 const glitchOverlayEl = document.getElementById("glitch-overlay");
 const noSignalPillEl = document.getElementById("no-signal-pill");
+const lookingAwayPillEl = document.getElementById("looking-away-pill");
+const straightenPillEl = document.getElementById("straighten-pill");
 const eyeWarningPillEl = document.getElementById("eye-warning-pill");
+const coolantPillEl = document.getElementById("coolant-pill");
 
 const startOverlayEl = document.getElementById("start-overlay");
 const step2El = document.getElementById("step-2");
@@ -94,6 +98,8 @@ let animationFrameId = null;
 let lastVideoTime = -1;
 let lastTimestampMs = 0;
 let lastObjectDetectMs = null;
+let coolantFlushUntilMs = 0;
+let replayActive = false;
 let debugVisible = false;
 
 function hideAllScreens() {
@@ -408,23 +414,36 @@ function updateAudioButton() {
   muteBtnEl.classList.toggle("is-muted", muted);
 }
 
+function updateModeButton() {
+  const isWork = postureTracker.mode === "work";
+  modeBtnEl.textContent = isWork ? "Mode: Work (15s)" : "Mode: Demo (3s)";
+  modeBtnEl.classList.toggle("is-work", isWork);
+}
+
 function renderUI(
   snapshot,
   drinkSnapshot = drinkDetector.getSnapshot(lastTimestampMs || performance.now()),
   blinkSnapshot = blinkTracker.getSnapshot(),
 ) {
   const isNoSignal = snapshot.signal === "NO SIGNAL";
+  const inGameOrCalib =
+    snapshot.state !== "UNCALIBRATED" && snapshot.state !== "MISSION_FAILED";
   const showBadGlitch =
     snapshot.state === "BAD" && !snapshot.frozen && !snapshot.damagePaused;
 
   glitchOverlayEl.classList.toggle("hidden", !showBadGlitch);
-  noSignalPillEl.classList.toggle(
+  noSignalPillEl.classList.toggle("hidden", !isNoSignal || !inGameOrCalib);
+  lookingAwayPillEl.classList.toggle(
     "hidden",
-    !isNoSignal ||
-      snapshot.state === "UNCALIBRATED" ||
-      snapshot.state === "MISSION_FAILED",
+    !snapshot.lookingAway || isNoSignal || !inGameOrCalib,
+  );
+  straightenPillEl.classList.toggle(
+    "hidden",
+    !snapshot.straightenUp || snapshot.state !== "GOOD" || snapshot.frozen,
   );
   eyeWarningPillEl.classList.toggle("hidden", !blinkSnapshot.warn);
+  const currentTs = lastTimestampMs || performance.now();
+  coolantPillEl.classList.toggle("hidden", currentTs > coolantFlushUntilMs);
 
   const shieldVal = Math.max(0, Math.min(100, snapshot.shield));
   const hullVal = Math.max(0, Math.min(100, snapshot.hull));
@@ -453,8 +472,22 @@ function renderUI(
   } else if (isNoSignal) {
     statusBadgeEl.textContent = "NO SIGNAL";
     statusBadgeEl.classList.add("status-warn");
+  } else if (snapshot.settling) {
+    statusBadgeEl.textContent = "SETTLING";
+    statusBadgeEl.classList.add("status-warn");
   } else if (snapshot.damagePaused) {
-    statusBadgeEl.textContent = "DAMAGE PAUSED";
+    statusBadgeEl.textContent = snapshot.pauseReason
+      ? `PAUSED (${snapshot.pauseReason.toUpperCase()})`
+      : "DAMAGE PAUSED";
+    statusBadgeEl.classList.add("status-warn");
+  } else if (snapshot.lookingAway) {
+    statusBadgeEl.textContent =
+      snapshot.state === "BAD" ? "LOOKING AWAY (BAD)" : "LOOKING AWAY";
+    statusBadgeEl.classList.add(
+      snapshot.state === "BAD" ? "status-bad" : "status-warn",
+    );
+  } else if (snapshot.straightenUp) {
+    statusBadgeEl.textContent = "STRAIGHTEN UP";
     statusBadgeEl.classList.add("status-warn");
   } else if (snapshot.state === "GOOD") {
     statusBadgeEl.textContent = "UPRIGHT";
@@ -516,7 +549,9 @@ function renderUI(
   dbgContentEl.innerHTML = `
     <div class="debug-section">
       <div class="debug-section-title">Game & Audio</div>
+      <div class="debug-row"><span>Mode / Hold</span><span>${escapeHtml(snapshot.mode)} (${(snapshot.badHoldLimitMs / 1000).toFixed(0)}s)</span></div>
       <div class="debug-row"><span>Status</span><span>${escapeHtml(snapshot.status)}</span></div>
+      <div class="debug-row"><span>Pause Reason</span><span>${escapeHtml(snapshot.pauseReason || (snapshot.lookingAway ? "Looking away" : "None"))}</span></div>
       <div class="debug-row"><span>Shield / Hull</span><span>${shieldVal.toFixed(1)} / ${hullVal.toFixed(1)}</span></div>
       <div class="debug-row"><span>Streak / Best</span><span>${snapshot.streak} / ${snapshot.bestStreak}</span></div>
       <div class="debug-row"><span>Audio</span><span>${cockpitAudio.muted ? "Muted" : cockpitAudio.ctx?.state || "Locked"}</span></div>
@@ -575,7 +610,7 @@ function renderUI(
       <div class="debug-row"><span>Ready / Cooldown</span><span>${drinkSnapshot.ready ? "YES" : "NO"} / ${(drinkSnapshot.cooldownRemainingMs / 1000).toFixed(1)}s</span></div>
       <div class="debug-row"><span>Pause (10s max)</span><span>${drinkSnapshot.pauseActive ? `${(drinkSnapshot.pauseElapsedMs / 1000).toFixed(1)}s` : drinkSnapshot.pauseLockedUntilLeave ? "LOCKED" : "OFF"}</span></div>
       <div class="debug-row"><span>Blink L/R (Avg)</span><span>${fmt(blinkSnapshot.scores?.left, 2)}/${fmt(blinkSnapshot.scores?.right, 2)} (${fmt(blinkSnapshot.scores?.average, 2)})</span></div>
-      <div class="debug-row"><span>Fwd Vis / 60s Blinks</span><span>${(blinkSnapshot.visibleMs / 1000).toFixed(1)}s / ${blinkSnapshot.recentBlinks}</span></div>
+      <div class="debug-row"><span>Fwd Vis / Blinks</span><span>${(blinkSnapshot.visibleMs / 1000).toFixed(1)}s / ${blinkSnapshot.recentBlinks} (min ${blinkSnapshot.minBlinks}/${(blinkSnapshot.windowMs / 1000).toFixed(0)}s)</span></div>
       <div class="debug-row"><span>Eye Warn</span><span>${blinkSnapshot.warn ? "Rest your eyes" : "OK"}</span></div>
     </div>
   `;
@@ -599,8 +634,91 @@ function stopLoopAndStream() {
   lastObjectDetectMs = null;
 }
 
+function processVideoFrame(timestampMs) {
+  const safeTs = timestampMs > lastTimestampMs ? timestampMs : lastTimestampMs + 1;
+  lastTimestampMs = safeTs;
+
+  syncCanvasToVideo();
+
+  const poseResult = poseLandmarker.detectForVideo(videoEl, safeTs);
+  const poseLandmarks = selectWidestShouldersPose(
+    poseResult.landmarks,
+    videoEl.videoWidth,
+    videoEl.videoHeight,
+  );
+
+  const faceResult = faceLandmarker.detectForVideo(videoEl, safeTs);
+  const selectedFace = selectLargestFace(
+    faceResult.faceLandmarks,
+    videoEl.videoWidth,
+    videoEl.videoHeight,
+  );
+  const faceIndex = selectedFace
+    ? faceResult.faceLandmarks.indexOf(selectedFace)
+    : -1;
+  const selectedBlendshapes =
+    faceIndex >= 0 ? faceResult.faceBlendshapes?.[faceIndex] : undefined;
+
+  drinkDetector.updateFace(
+    selectedFace,
+    videoEl.videoWidth,
+    videoEl.videoHeight,
+    safeTs,
+  );
+
+  let drinkTriggeredThisFrame = false;
+  if (
+    lastObjectDetectMs === null ||
+    safeTs - lastObjectDetectMs >= OBJECT_DETECT_INTERVAL_MS
+  ) {
+    lastObjectDetectMs = safeTs;
+    const objectResult = objectDetector.detectForVideo(videoEl, safeTs);
+    const drinkUpdate = drinkDetector.updateDetections(
+      objectResult.detections,
+      safeTs,
+    );
+    if (drinkUpdate.drinkTriggered) {
+      drinkTriggeredThisFrame = true;
+      coolantFlushUntilMs = safeTs + 2500;
+      postureTracker.applyDrinkBonus();
+      cockpitAudio.playDrinkChime();
+    }
+  }
+
+  const drinkSnapshot = drinkDetector.getSnapshot(safeTs);
+  drawLandmarks(poseLandmarks, drinkSnapshot);
+
+  const postureSnapshot = postureTracker.update(
+    poseLandmarks,
+    videoEl.videoWidth,
+    videoEl.videoHeight,
+    safeTs,
+    { pausePostureDamage: drinkSnapshot.pauseActive },
+  );
+  if (postureSnapshot.enteredBad) {
+    cockpitAudio.playBadAlarm();
+  }
+
+  const isGameActive =
+    postureSnapshot.state === "GOOD" || postureSnapshot.state === "BAD";
+  const blinkSnapshot = blinkTracker.update(selectedBlendshapes, safeTs, {
+    isForward: drinkDetector.isFaceForward,
+    isGameActive,
+  });
+
+  renderUI(postureSnapshot, drinkSnapshot, blinkSnapshot);
+
+  return {
+    timestampMs: safeTs,
+    postureSnapshot,
+    drinkSnapshot,
+    blinkSnapshot,
+    drinkTriggeredThisFrame,
+  };
+}
+
 function renderFrame() {
-  if (!poseLandmarker || !objectDetector || !faceLandmarker || !mediaStream) {
+  if (!poseLandmarker || !objectDetector || !faceLandmarker || !mediaStream || replayActive) {
     return;
   }
 
@@ -608,81 +726,11 @@ function renderFrame() {
     !document.hidden &&
     videoEl.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
     videoEl.videoWidth > 0 &&
-    videoEl.videoHeight > 0
+    videoEl.videoHeight > 0 &&
+    videoEl.currentTime !== lastVideoTime
   ) {
-    syncCanvasToVideo();
-
-    if (videoEl.currentTime !== lastVideoTime) {
-      lastVideoTime = videoEl.currentTime;
-
-      const now = performance.now();
-      const timestampMs = now > lastTimestampMs ? now : lastTimestampMs + 1;
-      lastTimestampMs = timestampMs;
-
-      const poseResult = poseLandmarker.detectForVideo(videoEl, timestampMs);
-      const poseLandmarks = selectWidestShouldersPose(
-        poseResult.landmarks,
-        videoEl.videoWidth,
-        videoEl.videoHeight,
-      );
-
-      const faceResult = faceLandmarker.detectForVideo(videoEl, timestampMs);
-      const selectedFace = selectLargestFace(
-        faceResult.faceLandmarks,
-        videoEl.videoWidth,
-        videoEl.videoHeight,
-      );
-      const faceIndex = selectedFace
-        ? faceResult.faceLandmarks.indexOf(selectedFace)
-        : -1;
-      const selectedBlendshapes =
-        faceIndex >= 0 ? faceResult.faceBlendshapes?.[faceIndex] : undefined;
-
-      drinkDetector.updateFace(
-        selectedFace,
-        videoEl.videoWidth,
-        videoEl.videoHeight,
-        timestampMs,
-      );
-
-      const blinkSnapshot = blinkTracker.update(
-        selectedBlendshapes,
-        timestampMs,
-        { isForward: drinkDetector.isFaceForward },
-      );
-
-      if (
-        lastObjectDetectMs === null ||
-        timestampMs - lastObjectDetectMs >= OBJECT_DETECT_INTERVAL_MS
-      ) {
-        lastObjectDetectMs = timestampMs;
-        const objectResult = objectDetector.detectForVideo(videoEl, timestampMs);
-        const drinkUpdate = drinkDetector.updateDetections(
-          objectResult.detections,
-          timestampMs,
-        );
-        if (drinkUpdate.drinkTriggered) {
-          postureTracker.applyDrinkBonus();
-          cockpitAudio.playDrinkChime();
-        }
-      }
-
-      const drinkSnapshot = drinkDetector.getSnapshot(timestampMs);
-      drawLandmarks(poseLandmarks, drinkSnapshot);
-
-      const postureSnapshot = postureTracker.update(
-        poseLandmarks,
-        videoEl.videoWidth,
-        videoEl.videoHeight,
-        timestampMs,
-        { pausePostureDamage: drinkSnapshot.pauseActive },
-      );
-      if (postureSnapshot.enteredBad) {
-        cockpitAudio.playBadAlarm();
-      }
-
-      renderUI(postureSnapshot, drinkSnapshot, blinkSnapshot);
-    }
+    lastVideoTime = videoEl.currentTime;
+    processVideoFrame(performance.now());
   }
 
   animationFrameId = requestAnimationFrame(renderFrame);
@@ -699,6 +747,17 @@ async function startApp() {
     return;
   }
 
+  if (
+    import.meta.env.DEV &&
+    new URLSearchParams(window.location.search).has("replay")
+  ) {
+    showStage();
+    updateAudioButton();
+    updateModeButton();
+    renderUI(postureTracker.getSnapshot());
+    return;
+  }
+
   showLoading("Requesting webcam access…");
 
   try {
@@ -709,6 +768,7 @@ async function startApp() {
     syncCanvasToVideo();
     showStage();
     updateAudioButton();
+    updateModeButton();
     renderUI(postureTracker.getSnapshot());
     animationFrameId = requestAnimationFrame(renderFrame);
   } catch (err) {
@@ -721,6 +781,7 @@ function handleRestart() {
   drinkDetector.reset();
   blinkTracker.reset();
   lastObjectDetectMs = null;
+  coolantFlushUntilMs = 0;
   const snapshot = postureTracker.restart();
   renderUI(snapshot);
 }
@@ -732,6 +793,14 @@ calibrateBtnEl.addEventListener("click", () => {
   if (postureTracker.startCalibration(now)) {
     renderUI(postureTracker.getSnapshot());
   }
+});
+
+modeBtnEl.addEventListener("click", () => {
+  const nextMode = postureTracker.mode === "work" ? "demo" : "work";
+  postureTracker.setMode(nextMode);
+  blinkTracker.setMode(nextMode);
+  updateModeButton();
+  renderUI(postureTracker.getSnapshot());
 });
 
 muteBtnEl.addEventListener("click", () => {
@@ -783,3 +852,35 @@ window.addEventListener("beforeunload", () => {
 });
 
 startApp();
+
+if (import.meta.env.DEV) {
+  import("./dev-replay.js").then(({ mountDevReplay }) => {
+    mountDevReplay({
+      videoEl,
+      ensureModels: createVisionModels,
+      stopLoopAndStream,
+      showStage,
+      processVideoFrame,
+      getLastTimestampMs: () => lastTimestampMs,
+      setReplayActive: (active) => {
+        replayActive = Boolean(active);
+      },
+      resetRun: ({ keepBaseline = false } = {}) => {
+        drinkDetector.reset();
+        blinkTracker.reset();
+        lastObjectDetectMs = null;
+        coolantFlushUntilMs = 0;
+        const snap = keepBaseline
+          ? postureTracker.resetRunKeepingBaseline()
+          : postureTracker.restart();
+        renderUI(snap);
+        return snap;
+      },
+      postureTracker,
+      drinkDetector,
+      blinkTracker,
+      renderUI,
+      updateModeButton,
+    });
+  });
+}

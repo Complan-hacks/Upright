@@ -1,6 +1,8 @@
 export const ALLOWED_DRINK_CATEGORIES = new Set(["bottle", "cup"]);
 export const MIN_OBJECT_SCORE = 0.4;
-export const OBJECT_DETECT_INTERVAL_MS = 200; // 5 times per second
+// Tuned from ~200ms to 60ms (~15 Hz) because EfficientDet-Lite0 misses tilted/horizontal
+// translucent bottles during drinking and only scores >= 0.4 for ~267ms while lowering vertically.
+export const OBJECT_DETECT_INTERVAL_MS = 60;
 export const FACE_CACHE_MAX_MS = 2000;
 export const DRINK_WINDOW_SIZE = 6;
 export const DRINK_MIN_NEAR_HITS = 4;
