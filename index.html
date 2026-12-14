@@ -3,212 +3,638 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Upright — Mech Posture Cockpit</title>
+    <meta name="theme-color" content="#070b12" />
+    <meta
+      name="description"
+      content="Turn sitting chores into a game. On-device webcam posture, hydration, and eye-rest mech cockpit."
+    />
+    <meta property="og:title" content="Upright — Turn Sitting Chores Into a Game" />
+    <meta
+      property="og:description"
+      content="Protect your mech buddy by sitting upright, hydrating with Coolant Flushes, and resting your eyes. 100% on-device MediaPipe tracking."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="./og-preview.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <title>Upright — Turn Sitting Chores Into a Game</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
   </head>
   <body>
-    <main class="cockpit">
-      <header class="topbar">
-        <div class="topbar-left">
-          <h1 class="brand">UPRIGHT</h1>
-          <span class="unit-tag">MK-IV COCKPIT</span>
-          <span id="status-badge" class="status-badge status-neutral">
-            Standby
-          </span>
-        </div>
+    <a class="skip-link" href="#app-main">Skip to content</a>
 
-        <div class="topbar-actions">
-          <span class="debug-hint">Press <kbd>D</kbd> Debug</span>
-          <button id="mode-btn" class="ctrl-btn" type="button">
-            Mode: Demo (3s)
-          </button>
-          <button id="mute-btn" class="ctrl-btn" type="button">
-            Audio: On
-          </button>
-          <button id="restart-btn" class="ctrl-btn" type="button" disabled>
-            Restart
-          </button>
+    <div class="app-shell">
+      <header class="site-header">
+        <div class="header-inner">
+          <a class="brand" href="#/">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <span>UPRIGHT</span>
+          </a>
+
+          <nav class="site-nav" aria-label="Primary navigation">
+            <a class="nav-link" data-route="home" href="#/">Home</a>
+            <a class="nav-link" data-route="setup" href="#/setup">Setup</a>
+            <a class="nav-link" data-route="mission" href="#/mission">Mission</a>
+            <a class="nav-link" data-route="history" href="#/history">History</a>
+            <a class="nav-link" data-route="settings" href="#/settings">Settings</a>
+          </nav>
+
+          <div class="header-meta topbar-actions">
+            <div id="nav-xp-pill" class="nav-xp-pill" aria-live="polite">
+              LV 1 • 0 XP
+            </div>
+            <button id="install-pwa-btn" class="ctrl-btn hidden" type="button">
+              Install App
+            </button>
+          </div>
         </div>
       </header>
 
-      <section class="hud" aria-label="Cockpit telemetry">
-        <div class="hud-card">
-          <div class="hud-label-row">
-            <span class="hud-label">Shield</span>
-            <span id="shield-value" class="hud-value">100</span>
+      <main id="app-main" class="app-main" tabindex="-1">
+        <!-- HOME PAGE -->
+        <section id="page-home" class="page-view" data-page="home">
+          <div class="container">
+            <div class="hero-grid">
+              <div class="hero-copy">
+                <p class="eyebrow">ON-DEVICE MECH COCKPIT</p>
+                <h1 class="hero-title">Turn sitting chores into a game.</h1>
+                <p class="hero-lead">
+                  Desk sessions drain focus and stiffen your back when posture, water breaks, and blinking go unnoticed—Upright links a live mech buddy directly to how you sit, drink, and rest your eyes.
+                </p>
+                <div class="hero-actions">
+                  <a class="primary-btn" href="#/setup">Start Mission</a>
+                  <a class="ctrl-btn" href="#/history">View History</a>
+                </div>
+                <p class="privacy-inline">
+                  Your camera stream stays inside your browser. Zero video frames are recorded or sent to any server.
+                </p>
+              </div>
+
+              <div class="hero-demo-card">
+                <div class="demo-card-top">
+                  <span class="demo-label">LIVE BUDDY REACTION PREVIEW</span>
+                  <span id="hero-demo-badge" class="status-badge status-good">UPRIGHT</span>
+                </div>
+                <div id="hero-buddy-mount" class="buddy-stage"></div>
+                <p id="hero-buddy-speech" class="buddy-speech">
+                  Spine aligned. Thrusters nominal.
+                </p>
+              </div>
+            </div>
+
+            <section class="home-section" aria-labelledby="how-heading">
+              <h2 id="how-heading" class="section-title">How a Mission Works</h2>
+              <div class="steps-grid">
+                <article class="surface-card step-card">
+                  <div class="step-index">01</div>
+                  <h3>Check Setup &amp; Calibrate</h3>
+                  <p>
+                    Review camera privacy, verify lighting and framing with the live checklist, then sit upright to lock your baseline.
+                  </p>
+                </article>
+                <article class="surface-card step-card">
+                  <div class="step-index">02</div>
+                  <h3>Defend Shield &amp; Hull</h3>
+                  <p>
+                    Holding upright posture repairs Hull and earns XP. Slouching triggers an amber warning before draining Shield and Hull.
+                  </p>
+                </article>
+                <article class="surface-card step-card">
+                  <div class="step-index">03</div>
+                  <h3>Hydrate &amp; Upgrade Parts</h3>
+                  <p>
+                    Raise a bottle or cup for a Coolant Flush to refill Shield, rest your eyes on prompt, and unlock permanent mech parts.
+                  </p>
+                </article>
+              </div>
+            </section>
+
+            <section class="home-section" aria-labelledby="rewards-heading">
+              <h2 id="rewards-heading" class="section-title">Chore &rarr; Game Reward</h2>
+              <div class="surface-card table-wrap">
+                <table class="reward-table">
+                  <thead>
+                    <tr>
+                      <th>Daily Habit</th>
+                      <th>On-Device Sensor</th>
+                      <th>Mech &amp; XP Reward</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Sit upright</td>
+                      <td>Pose Landmarker (ears, nose, shoulders)</td>
+                      <td>+1 Hull/s repair &amp; +1 XP every 10 s upright</td>
+                    </tr>
+                    <tr>
+                      <td>Drink water</td>
+                      <td>Object Detector + Face mouth proximity</td>
+                      <td>Coolant Flush (100 Shield), +1 streak &amp; +20 XP</td>
+                    </tr>
+                    <tr>
+                      <td>Blink &amp; rest eyes</td>
+                      <td>Face blendshapes (blink rate monitor)</td>
+                      <td>Clears fatigue alert &amp; +5 XP (max once per 5 min)</td>
+                    </tr>
+                    <tr>
+                      <td>Stretch, bend, or move</td>
+                      <td>Elbow/wrist/motion ergonomic pauses</td>
+                      <td>Automatically pauses damage so normal breaks aren’t punished</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="home-section" aria-labelledby="privacy-heading">
+              <div class="surface-card privacy-band">
+                <div>
+                  <h2 id="privacy-heading" class="section-title">Privacy by Architecture</h2>
+                  <p class="section-copy">
+                    Upright runs MediaPipe Pose, Face, and Object Detection models locally via WebAssembly from static files cached in your browser. Session stats, settings, XP, and level stay in localStorage on your device.
+                  </p>
+                </div>
+                <a class="ctrl-btn" href="#/settings">Configure Mode &amp; Audio</a>
+              </div>
+            </section>
+
+            <section class="home-section" aria-labelledby="faq-heading">
+              <h2 id="faq-heading" class="section-title">Quick FAQ</h2>
+              <div class="faq-list">
+                <details class="surface-card faq-item">
+                  <summary>Does my webcam video leave my computer?</summary>
+                  <p>
+                    No. Upright has no backend. Once loaded, all vision models execute locally inside your browser and video stops whenever you leave Setup or Mission.
+                  </p>
+                </details>
+                <details class="surface-card faq-item">
+                  <summary>What happens during calibration?</summary>
+                  <p>
+                    You sit naturally upright for at least 3 seconds until 30 stable valid frames are captured (up to a 10-second timeout). If frames fail, Setup shows your FPS and top rejection reason.
+                  </p>
+                </details>
+                <details class="surface-card faq-item">
+                  <summary>What is the difference between Demo and Work mode?</summary>
+                  <p>
+                    Demo mode reacts quickly (3 s slouch hold, 20 s blink window). Work mode is tuned for real desk blocks (15 s slouch hold, 60 s blink window).
+                  </p>
+                </details>
+                <details class="surface-card faq-item">
+                  <summary>Can I install Upright for offline use?</summary>
+                  <p>
+                    Yes. Upright is a Progressive Web App that caches the interface, WASM runtime, and vision models locally for offline launches.
+                  </p>
+                </details>
+              </div>
+            </section>
+
+            <div class="home-final-cta">
+              <a class="primary-btn" href="#/setup">Start Mission</a>
+            </div>
           </div>
-          <div class="bar-track">
+        </section>
+
+        <!-- SETUP PAGE -->
+        <section id="page-setup" class="page-view hidden" data-page="setup">
+          <div class="container setup-layout">
+            <div class="setup-header-row">
+              <div>
+                <p class="eyebrow">PRE-FLIGHT CHECK</p>
+                <h1 class="page-title">Sensor &amp; Camera Setup</h1>
+              </div>
+              <a class="ctrl-btn" href="#/">Back Home</a>
+            </div>
+
+            <div class="setup-grid">
+              <div class="surface-card setup-preview-card">
+                <div id="setup-permission-gate" class="setup-gate">
+                  <h2>Local Camera Access</h2>
+                  <p>
+                    Before opening your camera, Upright loads its on-device MediaPipe WASM models. Frames are analyzed strictly in memory and never uploaded or stored.
+                  </p>
+                  <p id="setup-model-status" class="status-line">
+                    Initializing on-device models…
+                  </p>
+                  <button
+                    id="enable-camera-btn"
+                    class="primary-btn"
+                    type="button"
+                    disabled
+                  >
+                    Allow Camera &amp; Open Preview
+                  </button>
+                </div>
+
+                <div id="setup-error-box" class="setup-gate hidden" role="alert">
+                  <h2 id="setup-error-title">Camera Unavailable</h2>
+                  <p id="setup-error-message"></p>
+                  <button id="setup-retry-btn" class="primary-btn" type="button">
+                    Retry Camera
+                  </button>
+                </div>
+
+                <div id="setup-video-slot" class="video-slot hidden"></div>
+              </div>
+
+              <div class="surface-card setup-checklist-card">
+                <h2 class="card-title">Calibration Checklist</h2>
+                <ul class="checklist" id="setup-checklist">
+                  <li class="check-row" id="chk-face">
+                    <span class="check-dot" aria-hidden="true"></span>
+                    <span class="check-label">Face &amp; ears visible</span>
+                    <span class="check-state" id="chk-face-val">Waiting</span>
+                  </li>
+                  <li class="check-row" id="chk-shoulders">
+                    <span class="check-dot" aria-hidden="true"></span>
+                    <span class="check-label">Shoulders in frame</span>
+                    <span class="check-state" id="chk-shoulders-val">Waiting</span>
+                  </li>
+                  <li class="check-row" id="chk-lighting">
+                    <span class="check-dot" aria-hidden="true"></span>
+                    <span class="check-label">Lighting &amp; contrast</span>
+                    <span class="check-state" id="chk-lighting-val">Waiting</span>
+                  </li>
+                  <li class="check-row" id="chk-level">
+                    <span class="check-dot" aria-hidden="true"></span>
+                    <span class="check-label">Level camera (|T| &le; 10&deg;)</span>
+                    <span class="check-state" id="chk-level-val">Waiting</span>
+                  </li>
+                </ul>
+
+                <p
+                  id="calib-feedback"
+                  class="calib-feedback hidden"
+                  role="status"
+                  aria-live="polite"
+                ></p>
+
+                <div class="setup-actions">
+                  <button
+                    id="calibrate-btn"
+                    class="primary-btn"
+                    type="button"
+                    disabled
+                  >
+                    Calibrate &amp; Enable Audio (3s+)
+                  </button>
+                  <a class="ctrl-btn" href="#/settings">Mode &amp; Settings</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- MISSION PAGE -->
+        <section id="page-mission" class="page-view hidden" data-page="mission">
+          <div class="container mission-layout">
+            <div class="mission-topbar">
+              <div class="mission-title-group">
+                <span id="status-badge" class="status-badge status-good">UPRIGHT</span>
+                <span id="mission-timer" class="mission-timer" aria-label="Mission duration">
+                  00:00
+                </span>
+                <span id="mission-mode-chip" class="mode-chip">DEMO (3s)</span>
+              </div>
+              <div class="mission-controls">
+                <button id="mission-pause-btn" class="ctrl-btn" type="button">
+                  Pause
+                </button>
+                <button id="mission-mute-btn" class="ctrl-btn" type="button">
+                  Audio: On
+                </button>
+                <button id="mission-end-btn" class="ctrl-btn ctrl-danger" type="button">
+                  End Mission
+                </button>
+              </div>
+            </div>
+
             <div
-              id="shield-bar"
-              class="bar-fill bar-shield"
-              style="width: 100%"
-            ></div>
-          </div>
-        </div>
-
-        <div class="hud-card">
-          <div class="hud-label-row">
-            <span class="hud-label">Hull</span>
-            <span id="hull-value" class="hud-value">100</span>
-          </div>
-          <div class="bar-track">
-            <div
-              id="hull-bar"
-              class="bar-fill bar-hull"
-              style="width: 100%"
-            ></div>
-          </div>
-        </div>
-
-        <div class="hud-card hud-stat">
-          <span class="hud-label">Streak (Drinks)</span>
-          <div class="streak-row">
-            <span id="streak-value" class="hud-big">0</span>
-            <span id="best-streak-value" class="hud-sub">Best: 0</span>
-          </div>
-        </div>
-
-        <div class="hud-card hud-stat">
-          <span class="hud-label">Status</span>
-          <span id="hud-status-value" class="hud-status-text">
-            Standby (Uncalibrated)
-          </span>
-        </div>
-      </section>
-
-      <section class="viewport-wrap" aria-live="polite">
-        <div id="stage" class="stage hidden">
-          <video id="webcam" class="webcam" autoplay playsinline muted></video>
-          <canvas id="overlay" class="overlay"></canvas>
-
-          <div class="cockpit-reticle" aria-hidden="true"></div>
-          <div id="glitch-overlay" class="glitch-overlay hidden" aria-hidden="true"></div>
-
-          <div id="no-signal-pill" class="hud-pill no-signal-pill hidden">
-            NO SIGNAL
-          </div>
-          <div id="looking-away-pill" class="hud-pill looking-away-pill hidden">
-            Looking away
-          </div>
-          <div
-            id="straighten-pill"
-            class="hud-pill straighten-pill hidden"
-            role="status"
-          >
-            Straighten up
-          </div>
-          <div
-            id="eye-warning-pill"
-            class="hud-pill eye-warning-pill hidden"
-            role="status"
-          >
-            Rest your eyes
-          </div>
-          <div
-            id="coolant-pill"
-            class="hud-pill coolant-pill hidden"
-            role="status"
-          >
-            Coolant Flush!
-          </div>
-
-          <div id="start-overlay" class="modal-overlay hidden">
-            <div class="start-card">
-              <div class="start-header">PRE-FLIGHT CHECKLIST</div>
-              <ol class="step-list">
-                <li id="step-1" class="step-item step-done">
-                  <span class="step-num">1</span>
-                  <div>
-                    <div class="step-title">Sensors & Camera Ready</div>
-                    <div class="step-desc">Pose, face, and drink detectors online</div>
-                  </div>
-                </li>
-                <li id="step-2" class="step-item step-active">
-                  <span class="step-num">2</span>
-                  <div>
-                    <div class="step-title">Calibrate Upright Baseline (3s+)</div>
-                    <div class="step-desc">
-                      Sit upright facing forward (|T| &le; 10&deg;) until 3s &amp; 30+ frames (max 10s)
-                    </div>
-                  </div>
-                </li>
-                <li id="step-3" class="step-item">
-                  <span class="step-num">3</span>
-                  <div>
-                    <div class="step-title">Hold Upright &amp; Hydrate</div>
-                    <div class="step-desc">
-                      Slouching drains Shield then Hull; drinking refills Shield (+1 streak)
-                    </div>
-                  </div>
-                </li>
-              </ol>
-
-              <p id="calib-feedback" class="calib-feedback hidden" role="status"></p>
-
-              <button id="calibrate-btn" class="primary-btn" type="button">
-                Calibrate &amp; Enable Audio (3s)
+              id="hidden-return-banner"
+              class="notice-banner hidden"
+              role="status"
+            >
+              <span>
+                Mission was paused while this tab was hidden to protect your session stats.
+              </span>
+              <button id="dismiss-hidden-btn" class="ctrl-btn" type="button">
+                Got it
               </button>
             </div>
-          </div>
 
-          <div id="mission-failed-overlay" class="modal-overlay hidden" role="alert">
-            <div class="fail-card">
-              <div class="fail-tag">HULL BREACHED</div>
-              <h2 class="fail-title">Mission Failed</h2>
-              <p id="fail-summary" class="fail-summary">
-                Drinks this game: 0 • Best streak: 0
-              </p>
-              <button id="fail-restart-btn" class="primary-btn" type="button">
-                Restart Mission
-              </button>
+            <div class="mission-grid">
+              <!-- Center Camera Feed + HUD -->
+              <div class="mission-camera-col">
+                <div class="cockpit-frame">
+                  <div id="mission-video-slot" class="video-slot"></div>
+                  <div id="glitch-overlay" class="glitch-overlay hidden" aria-hidden="true"></div>
+
+                  <div class="pill-stack">
+                    <div id="no-signal-pill" class="hud-pill warn-pill hidden" role="status">
+                      NO SIGNAL
+                    </div>
+                    <div id="looking-away-pill" class="hud-pill warn-pill hidden" role="status">
+                      Looking away
+                    </div>
+                    <div id="straighten-pill" class="hud-pill warn-pill hidden" role="status">
+                      Straighten up
+                    </div>
+                    <div id="eye-warning-pill" class="hud-pill warn-pill hidden" role="status">
+                      Rest your eyes
+                    </div>
+                    <div id="coolant-pill" class="hud-pill coolant-pill hidden" role="status">
+                      Coolant Flush!
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Large 2m-readable Telemetry Strip -->
+                <div class="telemetry-strip">
+                  <div class="meter-card">
+                    <div class="meter-head">
+                      <span class="meter-label">SHIELD</span>
+                      <span id="shield-value" class="meter-num">100</span>
+                    </div>
+                    <div class="bar-track">
+                      <div id="shield-bar" class="bar-fill bar-shield" style="width: 100%"></div>
+                    </div>
+                  </div>
+
+                  <div class="meter-card">
+                    <div class="meter-head">
+                      <span class="meter-label">HULL</span>
+                      <span id="hull-value" class="meter-num">100</span>
+                    </div>
+                    <div class="bar-track">
+                      <div id="hull-bar" class="bar-fill bar-hull" style="width: 100%"></div>
+                    </div>
+                  </div>
+
+                  <div class="stat-card">
+                    <span class="meter-label">DRINKS</span>
+                    <div class="stat-row">
+                      <span id="streak-value" class="stat-big">0</span>
+                      <span id="best-streak-value" class="stat-sub">Best: 0</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="instruction-banner" class="surface-card instruction-banner" role="status">
+                  <div class="instruction-status" id="hud-status-value">Upright</div>
+                  <div class="instruction-text" id="hud-instruction-text">
+                    Sit tall with ears stacked over shoulders to repair Hull and earn XP.
+                  </div>
+                </div>
+              </div>
+
+              <!-- Large Mech Buddy Column -->
+              <aside class="surface-card mission-buddy-col" aria-label="Mech Buddy Status">
+                <div class="buddy-head">
+                  <div>
+                    <span id="buddy-level-badge" class="mode-chip">LV 1 • Core Chassis</span>
+                  </div>
+                  <span id="buddy-state-label" class="buddy-state-label">Happy</span>
+                </div>
+
+                <div class="buddy-stage-wrap">
+                  <div id="mission-buddy-mount" class="buddy-stage buddy-large"></div>
+                  <div id="floating-xp-layer" class="floating-xp-layer" aria-live="polite"></div>
+                </div>
+
+                <p id="mission-buddy-speech" class="buddy-speech">
+                  Spine aligned. Thrusters nominal.
+                </p>
+
+                <div id="level-up-banner" class="level-up-banner hidden" role="status"></div>
+
+                <div class="xp-panel">
+                  <div class="xp-panel-head">
+                    <span>EXPERIENCE</span>
+                    <span id="mission-xp-readout">0 / 60 XP</span>
+                  </div>
+                  <div class="bar-track">
+                    <div id="mission-xp-bar" class="bar-fill bar-shield" style="width: 0%"></div>
+                  </div>
+                  <div id="mission-unlocked-parts" class="parts-list">
+                    Parts: Core Chassis
+                  </div>
+                </div>
+              </aside>
+            </div>
+
+            <div id="mission-failed-banner" class="surface-card fail-banner hidden" role="alert">
+              <div>
+                <div class="fail-tag">HULL BREACHED — MECH POWERED DOWN</div>
+                <h2>Mission Failed</h2>
+                <p id="fail-summary">
+                  Hull reached 0. Rest, grab water, and review your summary.
+                </p>
+              </div>
+              <div class="fail-actions">
+                <button id="fail-summary-btn" class="primary-btn" type="button">
+                  View Summary
+                </button>
+                <button id="fail-restart-btn" class="ctrl-btn" type="button">
+                  Restart Setup
+                </button>
+              </div>
             </div>
           </div>
+        </section>
 
-          <aside
-            id="debug-panel"
-            class="debug-panel hidden"
-            aria-label="Cockpit debug panel"
-          >
-            <div class="debug-header">
-              <span>TELEMETRY DEBUG</span>
-              <span id="dbg-state" class="debug-tag">UNCALIBRATED</span>
+        <!-- SUMMARY PAGE -->
+        <section id="page-summary" class="page-view hidden" data-page="summary">
+          <div class="container">
+            <div class="setup-header-row">
+              <div>
+                <p class="eyebrow">MISSION DEBRIEF</p>
+                <h1 class="page-title">Session Summary</h1>
+              </div>
+              <div class="hero-actions">
+                <a class="primary-btn" href="#/setup">Start New Mission</a>
+                <a class="ctrl-btn" href="#/history">History</a>
+              </div>
             </div>
-            <div id="dbg-content" class="debug-content"></div>
-          </aside>
-        </div>
 
-        <div id="loading-screen" class="state-card">
-          <div class="spinner" aria-hidden="true"></div>
-          <h2 class="state-title">Booting Cockpit Systems</h2>
-          <p id="loading-message" class="state-message">
-            Loading MediaPipe WASM and vision models…
-          </p>
-        </div>
+            <div id="summary-empty" class="surface-card empty-card hidden">
+              <p>No completed mission recorded yet. Run a mission first to see your stats.</p>
+              <a class="primary-btn" href="#/setup">Start Mission</a>
+            </div>
 
-        <div id="camera-denied-screen" class="state-card hidden" role="alert">
-          <div class="error-icon" aria-hidden="true">!</div>
-          <h2 class="state-title">Camera Permission Denied</h2>
-          <p class="state-message">
-            Upright needs webcam access to track posture locally in your browser.
-            Allow camera access in your browser settings and try again.
-          </p>
-          <button id="denied-retry-btn" class="primary-btn" type="button">
-            Try Again
-          </button>
-        </div>
+            <div id="summary-content" class="summary-grid hidden">
+              <div class="surface-card summary-buddy-card">
+                <div class="demo-card-top">
+                  <span class="demo-label">FINAL CONDITION</span>
+                  <span id="summary-condition-badge" class="status-badge status-good">Optimal</span>
+                </div>
+                <div id="summary-buddy-mount" class="buddy-stage"></div>
+                <div class="xp-panel">
+                  <div class="xp-panel-head">
+                    <span id="summary-level-label">Level 1</span>
+                    <span id="summary-xp-earned">+0 XP this mission</span>
+                  </div>
+                  <div class="bar-track">
+                    <div id="summary-xp-bar" class="bar-fill bar-shield" style="width: 0%"></div>
+                  </div>
+                  <div id="summary-xp-next" class="parts-list"></div>
+                </div>
+              </div>
 
-        <div id="no-camera-screen" class="state-card hidden" role="alert">
-          <div class="error-icon" aria-hidden="true">!</div>
-          <h2 id="no-camera-title" class="state-title">No Camera Found</h2>
-          <p id="no-camera-message" class="state-message">
-            No webcam was detected on this device. Connect or enable a camera
-            and try again.
-          </p>
-          <button id="nocam-retry-btn" class="primary-btn" type="button">
-            Try Again
-          </button>
-        </div>
-      </section>
-    </main>
+              <div class="summary-stats-grid">
+                <div class="surface-card metric-box">
+                  <span class="meter-label">DURATION</span>
+                  <strong id="sum-duration" class="metric-big">00:00</strong>
+                </div>
+                <div class="surface-card metric-box">
+                  <span class="meter-label">% UPRIGHT</span>
+                  <strong id="sum-upright-pct" class="metric-big">0%</strong>
+                </div>
+                <div class="surface-card metric-box">
+                  <span class="meter-label">SLOUCH COUNT</span>
+                  <strong id="sum-slouches" class="metric-big">0</strong>
+                </div>
+                <div class="surface-card metric-box">
+                  <span class="meter-label">DRINKS</span>
+                  <strong id="sum-drinks" class="metric-big">0</strong>
+                </div>
+                <div class="surface-card metric-box metric-wide">
+                  <span class="meter-label">LONGEST UPRIGHT STRETCH</span>
+                  <strong id="sum-longest" class="metric-big">00:00</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- HISTORY PAGE -->
+        <section id="page-history" class="page-view hidden" data-page="history">
+          <div class="container">
+            <div class="setup-header-row">
+              <div>
+                <p class="eyebrow">FLIGHT LOGS</p>
+                <h1 class="page-title">Session History</h1>
+              </div>
+              <div class="hero-actions">
+                <button id="clear-history-btn" class="ctrl-btn ctrl-danger" type="button">
+                  Clear Data
+                </button>
+                <a class="primary-btn" href="#/setup">Start Mission</a>
+              </div>
+            </div>
+
+            <div class="surface-card trend-card">
+              <div>
+                <div class="meter-label">UPRIGHT TREND</div>
+                <div id="history-trend-label" class="trend-value">
+                  Complete 2+ sessions to see trend
+                </div>
+              </div>
+              <div id="history-trend-chart" class="trend-chart"></div>
+            </div>
+
+            <div id="history-empty" class="surface-card empty-card">
+              <p>No sessions logged yet. Complete or end a mission to store results locally.</p>
+            </div>
+
+            <div id="history-table-wrap" class="surface-card table-wrap hidden">
+              <table class="reward-table">
+                <thead>
+                  <tr>
+                    <th>When</th>
+                    <th>Mode</th>
+                    <th>Duration</th>
+                    <th>% Upright</th>
+                    <th>Slouches</th>
+                    <th>Drinks</th>
+                    <th>XP</th>
+                    <th>Condition</th>
+                  </tr>
+                </thead>
+                <tbody id="history-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- SETTINGS PAGE -->
+        <section id="page-settings" class="page-view hidden" data-page="settings">
+          <div class="container">
+            <div class="setup-header-row">
+              <div>
+                <p class="eyebrow">COCKPIT CONFIG</p>
+                <h1 class="page-title">Settings</h1>
+              </div>
+              <a class="ctrl-btn" href="#/">Back Home</a>
+            </div>
+
+            <div class="settings-grid">
+              <div class="surface-card setting-row">
+                <div>
+                  <h2>Posture &amp; Blink Mode</h2>
+                  <p>Demo uses 3 s bad hold / 20 s eye window. Work uses 15 s bad hold / 60 s eye window.</p>
+                </div>
+                <div class="segmented" role="group" aria-label="Mode selection">
+                  <button id="set-mode-demo" class="seg-btn" type="button">Demo</button>
+                  <button id="set-mode-work" class="seg-btn" type="button">Work</button>
+                </div>
+              </div>
+
+              <div class="surface-card setting-row">
+                <div>
+                  <h2>Audio &amp; Volume</h2>
+                  <p>Enable cockpit alarm and Coolant Flush synth chime.</p>
+                </div>
+                <div class="audio-controls">
+                  <button id="set-sound-toggle" class="ctrl-btn" type="button">Sound: On</button>
+                  <label class="volume-label">
+                    <span>Volume</span>
+                    <input
+                      id="set-volume-range"
+                      type="range"
+                      min="0"
+                      max="100"
+                      step="5"
+                      value="80"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div class="surface-card setting-row">
+                <div>
+                  <h2>Eye-Rest Reminders</h2>
+                  <p>Show amber reminder and sleepy buddy state when blink rate drops.</p>
+                </div>
+                <button id="set-eye-toggle" class="ctrl-btn" type="button">Enabled</button>
+              </div>
+
+              <div class="surface-card setting-row">
+                <div>
+                  <h2>Debug Telemetry Panel (D key)</h2>
+                  <p>Display raw pixels, 1 s rolling medians, thresholds, and timers during Setup &amp; Mission.</p>
+                </div>
+                <button id="set-debug-toggle" class="ctrl-btn" type="button">Hidden</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Shared live video & canvas DOM pair (reparented between Setup & Mission slots) -->
+    <div id="shared-media-stage" class="shared-media-stage hidden">
+      <video id="webcam" autoplay playsinline muted></video>
+      <canvas id="overlay"></canvas>
+    </div>
+
+    <!-- Persistent Debug Panel (D key or Settings) -->
+    <aside id="debug-panel" class="debug-panel hidden" aria-label="Debug telemetry">
+      <div class="debug-header">
+        <strong>TELEMETRY DEBUG (D)</strong>
+        <span id="dbg-state">UNCALIBRATED</span>
+      </div>
+      <div id="dbg-content" class="debug-content">Waiting for frames…</div>
+    </aside>
 
     <script type="module" src="/src/main.js"></script>
   </body>

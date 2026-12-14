@@ -2,6 +2,15 @@ export class CockpitAudio {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.volume = 0.8;
+  }
+
+  setVolume(volume) {
+    const num = Number(volume);
+    if (Number.isFinite(num)) {
+      this.volume = Math.max(0, Math.min(1, num));
+    }
+    return this.volume;
   }
 
   unlock() {
@@ -45,8 +54,9 @@ export class CockpitAudio {
       osc.type = "sawtooth";
       osc.frequency.setValueAtTime(freq, start);
 
+      const peakGain = Math.max(0.002, 0.14 * this.volume);
       gain.gain.setValueAtTime(0.001, start);
-      gain.gain.exponentialRampToValueAtTime(0.12, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(peakGain, start + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, start + 0.13);
 
       osc.connect(gain);
@@ -71,8 +81,9 @@ export class CockpitAudio {
       osc.type = "triangle";
       osc.frequency.setValueAtTime(freq, start);
 
+      const peakGain = Math.max(0.002, 0.16 * this.volume);
       gain.gain.setValueAtTime(0.001, start);
-      gain.gain.exponentialRampToValueAtTime(0.14, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(peakGain, start + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
 
       osc.connect(gain);
