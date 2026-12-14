@@ -611,6 +611,11 @@ export class PostureTracker {
     }
   }
 
+  reloadFromStorage() {
+    this.bestStreak = this.#loadBestStreak();
+    return this.bestStreak;
+  }
+
   #clearTimersAndRolling() {
     this.rollingSamples = [];
     this.rollingMetrics = null;

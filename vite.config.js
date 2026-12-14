@@ -2,6 +2,64 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { defineConfig } from "vite";
+import { handleLeaderboardRequest } from "./api/leaderboard.js";
+
+function devLeaderboardPlugin() {
+  let memJson = null;
+  let memEtag = "dev-0";
+  let version = 0;
+
+  return {
+    name: "dev-leaderboard-api",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use("/api/leaderboard", async (req, res, next) => {
+        try {
+          const host = req.headers.host || "127.0.0.1";
+          const url = new URL(req.originalUrl || req.url, `http://${host}`);
+          const chunks = [];
+          for await (const chunk of req) {
+            chunks.push(chunk);
+          }
+          const bodyStr = Buffer.concat(chunks).toString("utf8");
+          const webReq = new Request(url.toString(), {
+            method: req.method,
+            headers: req.headers,
+            ...(req.method !== "GET" && req.method !== "HEAD" && bodyStr
+              ? { body: bodyStr }
+              : {}),
+          });
+
+          const blobApi = {
+            async get() {
+              if (!memJson) return null;
+              return {
+                statusCode: 200,
+                stream: new Response(memJson).body,
+                blob: { etag: memEtag },
+              };
+            },
+            async put(_pathname, content) {
+              memJson = String(content);
+              version += 1;
+              memEtag = `dev-${version}`;
+              return { pathname: _pathname, etag: memEtag };
+            },
+          };
+
+          const webRes = await handleLeaderboardRequest(webReq, { blobApi });
+          res.statusCode = webRes.status;
+          webRes.headers.forEach((value, key) => {
+            res.setHeader(key, value);
+          });
+          res.end(await webRes.text());
+        } catch (err) {
+          next(err);
+        }
+      });
+    },
+  };
+}
 
 function devTestClipsPlugin() {
   return {
@@ -69,5 +127,5 @@ function pwaPrecachePlugin() {
 }
 
 export default defineConfig({
-  plugins: [devTestClipsPlugin(), pwaPrecachePlugin()],
+  plugins: [devTestClipsPlugin(), devLeaderboardPlugin(), pwaPrecachePlugin()],
 });

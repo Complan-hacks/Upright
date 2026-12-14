@@ -336,6 +336,11 @@ export class SessionHistoryStore {
       } catch {}
     }
   }
+
+  reloadFromStorage() {
+    this.sessions = this.#load();
+    return this.list();
+  }
 }
 
 export class SettingsStore {

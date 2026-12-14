@@ -17,7 +17,9 @@
     <meta property="og:image" content="./og-preview.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <title>Upright — Sit Well. Your Buddy Thrives.</title>
-    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" href="./favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="./favicon-64.png" />
     <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
   </head>
@@ -34,11 +36,15 @@
           <nav id="primary-nav" class="site-nav" aria-label="Primary navigation">
             <a class="nav-link" data-route="home" href="#/">Home</a>
             <a class="nav-link" data-route="start" href="#/setup">Start</a>
+            <a class="nav-link" data-route="leaderboard" href="#/leaderboard">Leaderboard</a>
             <a class="nav-link" data-route="history" href="#/history">History</a>
             <a class="nav-link" data-route="settings" href="#/settings">Settings</a>
           </nav>
 
           <div class="header-actions topbar-actions">
+            <button id="nav-profile-btn" class="pill ctrl-btn nav-profile-btn" type="button" aria-haspopup="dialog">
+              Sign in
+            </button>
             <span id="nav-xp-pill" class="nav-xp-pill mono" aria-live="polite">
               LV 1 &middot; 0 XP
             </span>
@@ -102,7 +108,7 @@
                     <a class="pill" href="#/history">History</a>
                   </div>
                   <p class="mono privacy-note-inline">
-                    Video never leaves your device. Session numbers go to Google only when you press Get coach tip.
+                    Video never leaves your device. Your name and mission totals sync to the global leaderboard; session numbers go to Google only when you press Get coach tip.
                   </p>
                 </div>
               </div>
@@ -315,7 +321,7 @@
               <div class="faq-list">
                 <details class="faq-item">
                   <summary>Does my video ever leave my computer or phone?</summary>
-                  <p>Never. Camera frames stay strictly inside your browser tab. Only 6 session numbers go to Google, and only when you press Get coach tip on Summary.</p>
+                  <p>Never. Camera frames stay strictly inside your browser tab. Your player name and mission totals sync to the global leaderboard, and 6 session numbers go to Google only when you press Get coach tip on Summary.</p>
                 </details>
                 <details class="faq-item">
                   <summary>What changes between Demo and Work mode?</summary>
@@ -364,6 +370,7 @@
               <div class="footer-links">
                 <a href="#/">Home</a>
                 <a href="#/setup">Start</a>
+                <a href="#/leaderboard">Leaderboard</a>
                 <a href="#/history">History</a>
                 <a href="#/settings">Settings</a>
               </div>
@@ -383,7 +390,11 @@
                 <div class="eyebrow">Start flow &middot; Camera &rarr; Calibrate &rarr; Mission</div>
                 <h1 class="display page-title">Set up your space.</h1>
               </div>
-              <a class="pill" href="#/">Back Home</a>
+              <div class="hero-actions">
+                <span id="setup-player-pill" class="mono profile-status-chip">Guest (not saved)</span>
+                <button id="setup-switch-player-btn" class="pill ctrl-btn" type="button">Change Name</button>
+                <a class="pill" href="#/">Back Home</a>
+              </div>
             </div>
 
             <div id="setup-redirect-note" class="notice-banner hidden" role="status">
@@ -646,6 +657,7 @@
               </div>
               <div class="hero-actions">
                 <a class="pill dark" href="#/setup">New Mission</a>
+                <a class="pill" href="#/leaderboard">Leaderboard</a>
                 <a class="pill" href="#/history">History</a>
               </div>
             </div>
@@ -721,10 +733,11 @@
           <div class="wrap subpage-wrap">
             <div class="subpage-header">
               <div>
-                <div class="eyebrow">Past sessions</div>
+                <div class="eyebrow">Past sessions &middot; <span id="history-player-label">This device</span></div>
                 <h1 class="display page-title">Session History</h1>
               </div>
               <div class="hero-actions">
+                <a class="pill" href="#/leaderboard">Leaderboard</a>
                 <button id="clear-history-btn" class="pill ctrl-btn ctrl-danger" type="button">
                   Clear Data
                 </button>
@@ -761,6 +774,53 @@
                   </tr>
                 </thead>
                 <tbody id="history-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- GLOBAL LEADERBOARD PAGE -->
+        <section id="page-leaderboard" class="page-view hidden" data-page="leaderboard">
+          <div class="wrap subpage-wrap">
+            <div class="subpage-header">
+              <div>
+                <div class="eyebrow">Global Rankings</div>
+                <h1 class="display page-title">Leaderboard</h1>
+              </div>
+              <div class="hero-actions">
+                <button id="lb-refresh-btn" class="pill ctrl-btn" type="button">Refresh</button>
+                <button id="lb-switch-btn" class="pill ctrl-btn" type="button">Switch Player</button>
+                <a class="pill dark" href="#/setup">Start</a>
+              </div>
+            </div>
+
+            <div id="lb-your-card" class="editorial-card trend-card lb-rank-card">
+              <div>
+                <div id="lb-sync-badge" class="mono">GLOBAL STANDINGS</div>
+                <div id="lb-your-summary" class="trend-value">
+                  Sign in with your name to appear on the global leaderboard.
+                </div>
+              </div>
+              <span id="lb-total-players" class="mono profile-status-chip">0 players</span>
+            </div>
+
+            <div id="lb-empty" class="editorial-card empty-card">
+              <p>No scores posted yet. Enter your name and complete a mission to claim rank #1.</p>
+            </div>
+
+            <div id="lb-table-wrap" class="table-wrap hidden">
+              <table id="leaderboard-table" class="reward-table reward-cards-mobile">
+                <thead>
+                  <tr>
+                    <th>Rank</th>
+                    <th>Player</th>
+                    <th>Level</th>
+                    <th>Total XP</th>
+                    <th>Best Streak</th>
+                    <th>Upright Time</th>
+                  </tr>
+                </thead>
+                <tbody id="lb-tbody"></tbody>
               </table>
             </div>
           </div>
@@ -835,6 +895,56 @@
     <div id="shared-media-stage" class="shared-media-stage hidden">
       <video id="webcam" autoplay playsinline muted></video>
       <canvas id="overlay"></canvas>
+    </div>
+
+    <!-- Player Name Login / Profile Switch Modal -->
+    <div
+      id="profile-modal"
+      class="profile-modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="profile-modal-title"
+    >
+      <div class="editorial-card profile-modal-card">
+        <div class="eyebrow">Player Profile</div>
+        <h2 id="profile-modal-title" class="display profile-modal-title">Enter your name.</h2>
+        <p class="profile-modal-copy">
+          Save your XP, mech parts, best drink streak, and session history under your name on this device, and sync with the global leaderboard.
+        </p>
+
+        <form id="profile-login-form" class="profile-login-form" novalidate>
+          <label class="sr-only" for="profile-name-input">Player name</label>
+          <input
+            id="profile-name-input"
+            class="profile-name-input"
+            type="text"
+            minlength="2"
+            maxlength="24"
+            autocomplete="nickname"
+            placeholder="e.g. Alex"
+            required
+          />
+          <button id="profile-save-btn" class="pill dark" type="submit">
+            Save &amp; Continue
+          </button>
+        </form>
+
+        <p id="profile-error-msg" class="profile-error hidden" role="alert"></p>
+
+        <div id="profile-saved-section" class="profile-saved-section hidden">
+          <div class="mono profile-saved-label">SAVED ON THIS DEVICE</div>
+          <div id="profile-saved-list" class="profile-saved-list"></div>
+        </div>
+
+        <div class="profile-modal-footer">
+          <button id="profile-dismiss-btn" class="link-btn" type="button">
+            Browse without saving
+          </button>
+          <button id="profile-logout-btn" class="link-btn hidden" type="button">
+            Sign out
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- Persistent Debug Panel (D key or Settings) -->

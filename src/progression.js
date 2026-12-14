@@ -260,6 +260,17 @@ export class ProgressionTracker {
     return this.getSnapshot();
   }
 
+  reloadFromStorage({ preserveSession = false } = {}) {
+    this.totalXp = 0;
+    this.level = 1;
+    this.#load();
+    if (!preserveSession) {
+      this.sessionXpEarned = 0;
+      this.sessionStartLevel = this.level;
+    }
+    return this.getSnapshot();
+  }
+
   getSnapshot() {
     const multiplier = this.getXpMultiplier();
     return {

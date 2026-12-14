@@ -53,6 +53,8 @@ import {
   isDocumentPipSupported,
   shouldContinueTracking,
 } from "./pip.js";
+import { PlayerProfileManager } from "./profile.js";
+import { GlobalLeaderboardClient, rankLocalProfiles } from "./leaderboard.js";
 
 const WASM_BASE_PATH = "./wasm";
 const POSE_MODEL_PATH = "./models/pose_landmarker_lite.task";
@@ -70,7 +72,7 @@ const TRACKED_POINTS = [
 const MIN_DRAW_VISIBILITY = 0.6;
 const LIGHT_CHECK_INTERVAL_MS = 500;
 
-const ROUTES = ["home", "setup", "mission", "summary", "history", "settings"];
+const ROUTES = ["home", "setup", "leaderboard", "mission", "summary", "history", "settings"];
 
 // DOM Elements
 const primaryNavEl = document.getElementById("primary-nav");
@@ -83,8 +85,12 @@ const pageViews = new Map(
     el,
   ]),
 );
+const navProfileBtnEl = document.getElementById("nav-profile-btn");
 const navXpPillEl = document.getElementById("nav-xp-pill");
 const installPwaBtnEl = document.getElementById("install-pwa-btn");
+const setupPlayerPillEl = document.getElementById("setup-player-pill");
+const setupSwitchPlayerBtnEl = document.getElementById("setup-switch-player-btn");
+const historyPlayerLabelEl = document.getElementById("history-player-label");
 
 // Home Hero Demo & Canvas Animations
 const heroDemoBadgeEl = document.getElementById("hero-demo-badge");
@@ -195,6 +201,27 @@ const historyEmptyEl = document.getElementById("history-empty");
 const historyTableWrapEl = document.getElementById("history-table-wrap");
 const historyTbodyEl = document.getElementById("history-tbody");
 
+// Leaderboard Page
+const lbRefreshBtnEl = document.getElementById("lb-refresh-btn");
+const lbSwitchBtnEl = document.getElementById("lb-switch-btn");
+const lbSyncBadgeEl = document.getElementById("lb-sync-badge");
+const lbYourSummaryEl = document.getElementById("lb-your-summary");
+const lbTotalPlayersEl = document.getElementById("lb-total-players");
+const lbEmptyEl = document.getElementById("lb-empty");
+const lbTableWrapEl = document.getElementById("lb-table-wrap");
+const lbTbodyEl = document.getElementById("lb-tbody");
+
+// Player Profile Modal
+const profileModalEl = document.getElementById("profile-modal");
+const profileModalTitleEl = document.getElementById("profile-modal-title");
+const profileLoginFormEl = document.getElementById("profile-login-form");
+const profileNameInputEl = document.getElementById("profile-name-input");
+const profileErrorMsgEl = document.getElementById("profile-error-msg");
+const profileSavedSectionEl = document.getElementById("profile-saved-section");
+const profileSavedListEl = document.getElementById("profile-saved-list");
+const profileDismissBtnEl = document.getElementById("profile-dismiss-btn");
+const profileLogoutBtnEl = document.getElementById("profile-logout-btn");
+
 // Settings Page
 const setModeDemoBtnEl = document.getElementById("set-mode-demo");
 const setModeWorkBtnEl = document.getElementById("set-mode-work");
@@ -209,9 +236,14 @@ const dbgStateEl = document.getElementById("dbg-state");
 const dbgContentEl = document.getElementById("dbg-content");
 
 // Core Trackers & Stores
+const profileManager = new PlayerProfileManager();
+const leaderboardClient = new GlobalLeaderboardClient({ profileManager });
 const settingsStore = new SettingsStore();
-const historyStore = new SessionHistoryStore();
-const progression = new ProgressionTracker();
+const historyStore = new SessionHistoryStore(profileManager.scopedStorage);
+const progression = new ProgressionTracker(
+  profileManager.scopedStorage,
+  settingsStore.get().mode,
+);
 const sessionStats = new SessionStatsTracker();
 const buddySpeech = new BuddySpeechController();
 const reactionTracker = new BotReactionTracker();
@@ -358,7 +390,10 @@ const homeAnimations = createHomeAnimations({
 const initialSettings = settingsStore.get();
 progression.setMode(initialSettings.mode);
 const missionGoal = new MissionGoalTracker(initialSettings.mode);
-const postureTracker = new PostureTracker(undefined, initialSettings.mode);
+const postureTracker = new PostureTracker(
+  profileManager.scopedStorage,
+  initialSettings.mode,
+);
 const drinkDetector = new DrinkDetector();
 const blinkTracker = new BlinkTracker(initialSettings.mode);
 const cockpitAudio = new CockpitAudio();
@@ -1272,6 +1307,21 @@ function finalizeCurrentMission(endReason = "ended") {
     endReason: effectiveReason,
   });
 
+  profileManager.recordCompletedMissionStats({
+    uprightMs: stats.uprightMs,
+    drinks: Math.max(stats.drinks, snap.streak),
+  });
+  if (profileManager.hasActivePlayer()) {
+    leaderboardClient.syncCurrentPlayer().then((res) => {
+      if (res?.mergedRemote) {
+        syncRuntimeStoresAfterProfileChange({ preserveSession: true });
+      }
+      if (currentRoute === "leaderboard") {
+        renderLeaderboardPage(res);
+      }
+    });
+  }
+
   return latestSummary;
 }
 
@@ -1422,6 +1472,179 @@ function renderHistoryPage() {
       `;
     })
     .join("");
+}
+
+function renderPlayerIdentityUi() {
+  const player = profileManager.getActivePlayer();
+  if (navProfileBtnEl) {
+    navProfileBtnEl.textContent = player ? player.displayName : "Sign in";
+    navProfileBtnEl.classList.toggle("is-active", Boolean(player));
+  }
+  if (setupPlayerPillEl) {
+    setupPlayerPillEl.textContent = player
+      ? `Saving as ${player.displayName}`
+      : "Guest (not saved)";
+  }
+  if (historyPlayerLabelEl) {
+    historyPlayerLabelEl.textContent = player ? player.displayName : "This device";
+  }
+}
+
+function syncRuntimeStoresAfterProfileChange({ preserveSession = false } = {}) {
+  progression.reloadFromStorage({ preserveSession });
+  historyStore.reloadFromStorage();
+  postureTracker.reloadFromStorage();
+  latestSummary = historyStore.getLatest();
+  renderPlayerIdentityUi();
+  renderProgressionChip();
+  if (currentRoute === "history") {
+    renderHistoryPage();
+  }
+  if (currentRoute === "summary") {
+    renderSummaryPage();
+  }
+  if (currentRoute === "mission") {
+    renderUI(postureTracker.getSnapshot());
+  }
+  if (currentRoute === "home") {
+    updateHeroDemo(heroDemoIndex);
+  }
+}
+
+function renderSavedProfileChips() {
+  if (!profileSavedListEl || !profileSavedSectionEl) return;
+  const profiles = profileManager.listProfiles();
+  if (profiles.length === 0) {
+    profileSavedSectionEl.classList.add("hidden");
+    profileSavedListEl.innerHTML = "";
+    return;
+  }
+  profileSavedSectionEl.classList.remove("hidden");
+  const active = profileManager.getActivePlayer();
+  profileSavedListEl.innerHTML = profiles
+    .map((p) => {
+      const isActive = active && active.key === p.key;
+      return `<button class="pill ctrl-btn profile-chip-btn${isActive ? " is-active" : ""}" type="button" data-profile-name="${escapeHtml(p.displayName)}">${escapeHtml(p.displayName)} &middot; Lv ${p.level} (${p.totalXp} XP)</button>`;
+    })
+    .join("");
+}
+
+function openProfileModal() {
+  if (!profileModalEl) return;
+  const active = profileManager.getActivePlayer();
+  if (profileModalTitleEl) {
+    profileModalTitleEl.textContent = active ? "Switch player." : "Enter your name.";
+  }
+  if (profileErrorMsgEl) {
+    profileErrorMsgEl.textContent = "";
+    profileErrorMsgEl.classList.add("hidden");
+  }
+  if (profileDismissBtnEl) {
+    profileDismissBtnEl.textContent = active ? "Cancel" : "Browse without saving";
+  }
+  if (profileLogoutBtnEl) {
+    profileLogoutBtnEl.classList.toggle("hidden", !active);
+  }
+  renderSavedProfileChips();
+  profileModalEl.classList.remove("hidden");
+  if (profileNameInputEl) {
+    profileNameInputEl.value = active ? active.displayName : "";
+    requestAnimationFrame(() => {
+      profileNameInputEl.focus();
+      profileNameInputEl.select();
+    });
+  }
+}
+
+function closeProfileModal() {
+  profileModalEl?.classList.add("hidden");
+}
+
+async function signInWithPlayerName(rawName) {
+  const result = profileManager.login(rawName);
+  if (!result.ok) {
+    if (profileErrorMsgEl) {
+      profileErrorMsgEl.textContent = result.error;
+      profileErrorMsgEl.classList.remove("hidden");
+    }
+    return false;
+  }
+
+  closeProfileModal();
+  syncRuntimeStoresAfterProfileChange();
+
+  const syncRes = await leaderboardClient.syncCurrentPlayer();
+  if (syncRes?.mergedRemote) {
+    syncRuntimeStoresAfterProfileChange();
+  }
+  if (currentRoute === "leaderboard") {
+    renderLeaderboardPage(syncRes);
+  }
+  return true;
+}
+
+function renderLeaderboardPage(resultOverride = null) {
+  const data = resultOverride || leaderboardClient.lastResult || {
+    source: "local",
+    statusText: "Loading global leaderboard…",
+    entries: rankLocalProfiles(profileManager.listProfiles()),
+    totalPlayers: profileManager.listProfiles().length,
+    playerEntry: null,
+  };
+
+  const active = profileManager.getActivePlayer();
+  const entries = Array.isArray(data.entries) ? data.entries : [];
+  const totalCount = Number(data.totalPlayers) || entries.length;
+
+  if (lbSyncBadgeEl) {
+    lbSyncBadgeEl.textContent = (data.statusText || "GLOBAL STANDINGS").toUpperCase();
+  }
+  if (lbTotalPlayersEl) {
+    lbTotalPlayersEl.textContent = `${totalCount} ${totalCount === 1 ? "player" : "players"}`;
+  }
+
+  if (lbYourSummaryEl) {
+    if (!active) {
+      lbYourSummaryEl.textContent = "Sign in with your name to save stats and appear on the board.";
+    } else {
+      const selfEntry =
+        data.playerEntry || entries.find((item) => item.key === active.key) || null;
+      if (selfEntry) {
+        lbYourSummaryEl.textContent = `${active.displayName} · Rank #${selfEntry.rank} · ${selfEntry.totalXp} XP · Lv ${selfEntry.level}`;
+      } else {
+        lbYourSummaryEl.textContent = `${active.displayName} · ${active.totalXp} XP · Lv ${active.level} (finish or sync to rank)`;
+      }
+    }
+  }
+
+  if (entries.length === 0) {
+    lbEmptyEl?.classList.remove("hidden");
+    lbTableWrapEl?.classList.add("hidden");
+    if (lbTbodyEl) lbTbodyEl.innerHTML = "";
+    return;
+  }
+
+  lbEmptyEl?.classList.add("hidden");
+  lbTableWrapEl?.classList.remove("hidden");
+
+  if (lbTbodyEl) {
+    lbTbodyEl.innerHTML = entries
+      .map((entry) => {
+        const isYou = Boolean(active && active.key === entry.key);
+        const uprightMs = Math.max(0, Math.round((Number(entry.totalUprightSec) || 0) * 1000));
+        return `
+          <tr class="${isYou ? "lb-row-you" : ""}">
+            <td data-label="Rank">#${entry.rank}</td>
+            <td data-label="Player">${escapeHtml(entry.name)}${isYou ? '<span class="lb-you-tag">YOU</span>' : ""}</td>
+            <td data-label="Level">Lv ${entry.level}</td>
+            <td data-label="Total XP">${entry.totalXp} XP</td>
+            <td data-label="Best Streak">${entry.bestStreak}</td>
+            <td data-label="Upright Time">${fmtDuration(uprightMs)}</td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
 }
 
 // Home Demo Animation
@@ -1909,7 +2132,7 @@ function handleRouteChange() {
   if (route === "setup" && !replayActive) {
     bot3d.setActive(false);
     prepareSetupPage();
-  } else if (route === "history" || route === "settings") {
+  } else if (route === "history" || route === "settings" || route === "leaderboard") {
     bot3d.setActive(false);
   }
 
@@ -1928,10 +2151,23 @@ function handleRouteChange() {
     renderHistoryPage();
   }
 
+  if (route === "leaderboard") {
+    renderLeaderboardPage();
+    leaderboardClient.fetchLeaderboard().then((res) => {
+      if (res?.mergedRemote) {
+        syncRuntimeStoresAfterProfileChange();
+      }
+      if (currentRoute === "leaderboard") {
+        renderLeaderboardPage(res);
+      }
+    });
+  }
+
   if (route === "settings") {
     renderSettingsPage();
   }
 
+  renderPlayerIdentityUi();
   renderProgressionChip();
 }
 
@@ -2115,6 +2351,51 @@ clearHistoryBtnEl.addEventListener("click", () => {
   renderHistoryPage();
 });
 
+// Profile Login, Switch & Leaderboard Listeners
+navProfileBtnEl?.addEventListener("click", () => openProfileModal());
+setupSwitchPlayerBtnEl?.addEventListener("click", () => openProfileModal());
+lbSwitchBtnEl?.addEventListener("click", () => openProfileModal());
+
+lbRefreshBtnEl?.addEventListener("click", async () => {
+  if (lbRefreshBtnEl) lbRefreshBtnEl.disabled = true;
+  if (lbSyncBadgeEl) lbSyncBadgeEl.textContent = "SYNCING GLOBAL STANDINGS…";
+  const res = profileManager.hasActivePlayer()
+    ? await leaderboardClient.syncCurrentPlayer()
+    : await leaderboardClient.fetchLeaderboard();
+  if (res?.mergedRemote) {
+    syncRuntimeStoresAfterProfileChange();
+  }
+  renderLeaderboardPage(res);
+  if (lbRefreshBtnEl) lbRefreshBtnEl.disabled = false;
+});
+
+profileLoginFormEl?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  await signInWithPlayerName(profileNameInputEl?.value || "");
+});
+
+profileSavedListEl?.addEventListener("click", async (event) => {
+  const chip = event.target?.closest?.("button[data-profile-name]");
+  if (!chip) return;
+  await signInWithPlayerName(chip.dataset.profileName || "");
+});
+
+profileDismissBtnEl?.addEventListener("click", () => {
+  closeProfileModal();
+});
+
+profileLogoutBtnEl?.addEventListener("click", () => {
+  profileManager.logout();
+  syncRuntimeStoresAfterProfileChange();
+  openProfileModal();
+});
+
+profileModalEl?.addEventListener("click", (event) => {
+  if (event.target === profileModalEl) {
+    closeProfileModal();
+  }
+});
+
 // Settings Controls
 setModeDemoBtnEl.addEventListener("click", () => {
   applySettingsToRuntime(settingsStore.update({ mode: "demo" }));
@@ -2167,6 +2448,10 @@ document.addEventListener("visibilitychange", () => {
 
 // Keyboard Debug Shortcut (D key)
 window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && profileModalEl && !profileModalEl.classList.contains("hidden")) {
+    closeProfileModal();
+    return;
+  }
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   const tag = event.target?.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
@@ -2222,10 +2507,23 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
 
 // Initial App Boot
 applySettingsToRuntime(initialSettings);
+renderPlayerIdentityUi();
 if (!window.location.hash) {
   window.location.hash = "#/";
 }
 handleRouteChange();
+if (
+  !profileManager.hasActivePlayer() &&
+  !window.location.search.includes("replay=1")
+) {
+  openProfileModal();
+} else if (profileManager.hasActivePlayer()) {
+  leaderboardClient.syncCurrentPlayer().then((res) => {
+    if (res?.mergedRemote) {
+      syncRuntimeStoresAfterProfileChange();
+    }
+  });
+}
 
 // Dev Replay Hook (completely excluded from production build)
 if (import.meta.env.DEV) {
