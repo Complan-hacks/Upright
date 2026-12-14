@@ -63,18 +63,19 @@ test("selectLargestFace picks the face with largest 234-454 width and converts t
   assert.ok(Math.abs(res.faceWidthPx - 300) < 1e-9);
 });
 
-test("filterDrinkDetections keeps only bottle and cup with score >= 0.4", () => {
+test("filterDrinkDetections keeps bottle, cup, and wine glass with score >= 0.25", () => {
   const filtered = filterDrinkDetections([
-    makeDetection("bottle", 0.4, { originX: 10, originY: 10, width: 50, height: 100 }),
+    makeDetection("bottle", 0.25, { originX: 10, originY: 10, width: 50, height: 100 }),
     makeDetection("cup", 0.75, { originX: 20, originY: 20, width: 40, height: 60 }),
-    makeDetection("cup", 0.39, { originX: 20, originY: 20, width: 40, height: 60 }),
+    makeDetection("wine glass", 0.35, { originX: 30, originY: 30, width: 35, height: 70 }),
+    makeDetection("cup", 0.24, { originX: 20, originY: 20, width: 40, height: 60 }),
     makeDetection("cell phone", 0.9, { originX: 20, originY: 20, width: 40, height: 60 }),
   ]);
 
-  assert.equal(filtered.length, 2);
+  assert.equal(filtered.length, 3);
   assert.deepEqual(
     filtered.map((d) => d.categoryName),
-    ["bottle", "cup"],
+    ["bottle", "cup", "wine glass"],
   );
 });
 
@@ -84,14 +85,14 @@ test("boxToPointDistancePx computes 0 inside box and exact edge distance outside
   assert.equal(boxToPointDistancePx(box, { x: 180, y: 140 }), 30);
 });
 
-test("drink requires 1s initial no-near, >= 4 of 6 detections, 2s cached mouth, and 30s + 2s no-near between drinks", () => {
+test("drink requires 1s initial no-near, >= 3 of 6 detections, 4s cached mouth, and 30s + 2s no-near between drinks", () => {
   const detector = new DrinkDetector();
-  const face = makeFaceLandmarks(); // mouth (500, 500), faceWidth = 200 -> half = 100
+  const face = makeFaceLandmarks(); // mouth (500, 500), faceWidth = 200 -> 0.9x = 180
   const nearCup = [
-    makeDetection("cup", 0.8, { originX: 480, originY: 540, width: 60, height: 100 }), // dist = 40 <= 100
+    makeDetection("cup", 0.32, { originX: 480, originY: 620, width: 60, height: 100 }), // dist = 120 <= 180
   ];
   const farBottle = [
-    makeDetection("bottle", 0.8, { originX: 700, originY: 500, width: 60, height: 120 }), // dist = 200 > 100
+    makeDetection("bottle", 0.8, { originX: 700, originY: 500, width: 60, height: 120 }), // dist = 200 > 180
   ];
 
   // Initially not ready until 1s with no near object
@@ -100,23 +101,22 @@ test("drink requires 1s initial no-near, >= 4 of 6 detections, 2s cached mouth, 
   assert.equal(detector.updateDetections([], 800).ready, false);
   assert.equal(detector.updateDetections([], 1000).ready, true);
 
-  // 3 near hits + 2 far hits -> no trigger yet
+  // 2 near hits + 2 far hits -> no trigger yet
   assert.equal(detector.updateDetections(nearCup, 1200).drinkTriggered, false);
   assert.equal(detector.updateDetections(farBottle, 1400).drinkTriggered, false);
   assert.equal(detector.updateDetections(nearCup, 1600).drinkTriggered, false);
   assert.equal(detector.updateDetections(farBottle, 1800).drinkTriggered, false);
-  assert.equal(detector.updateDetections(nearCup, 2000).drinkTriggered, false);
 
-  // Face hidden on 6th detection, but still within 2s of last face (0ms -> 2000ms? refresh at 1000ms so 2200ms is 1.2s) -> triggers!
+  // Face hidden on 5th detection, but still within 4s cached window -> 3rd hit triggers!
   detector.updateFace(face, 1000, 1000, 1000);
-  detector.updateFace(undefined, 1000, 1000, 2200);
-  const triggered = detector.updateDetections(nearCup, 2200);
+  detector.updateFace(undefined, 1000, 1000, 3500);
+  const triggered = detector.updateDetections(nearCup, 3500);
   assert.equal(triggered.faceSource, "cached");
   assert.equal(triggered.drinkTriggered, true);
   assert.equal(triggered.drinkCount, 1);
 
   // After 30s passes, if bottle NEVER moved away for 2s, next drink cannot become ready
-  for (let t = 32000; t <= 34000; t += 200) {
+  for (let t = 34000; t <= 36000; t += 200) {
     detector.updateFace(face, 1000, 1000, t);
     const snap = detector.updateDetections(nearCup, t);
     assert.equal(snap.ready, false);
@@ -124,22 +124,22 @@ test("drink requires 1s initial no-near, >= 4 of 6 detections, 2s cached mouth, 
   }
 
   // Move away for only 1s (< 2s) -> still not ready
-  detector.updateFace(face, 1000, 1000, 34200);
-  assert.equal(detector.updateDetections(farBottle, 34200).ready, false);
-  detector.updateFace(face, 1000, 1000, 35200);
-  assert.equal(detector.updateDetections(farBottle, 35200).ready, false);
-  // Reach 2s with no near object at 36200 -> now ready!
   detector.updateFace(face, 1000, 1000, 36200);
-  assert.equal(detector.updateDetections(farBottle, 36200).ready, true);
+  assert.equal(detector.updateDetections(farBottle, 36200).ready, false);
+  detector.updateFace(face, 1000, 1000, 37200);
+  assert.equal(detector.updateDetections(farBottle, 37200).ready, false);
+  // Reach 2s with no near object at 38200 -> now ready!
+  detector.updateFace(face, 1000, 1000, 38200);
+  assert.equal(detector.updateDetections(farBottle, 38200).ready, true);
 
-  // 4 near hits trigger drink #2
-  for (const t of [36400, 36600, 36800]) {
+  // 3 near hits trigger drink #2
+  for (const t of [38400, 38600]) {
     detector.updateFace(face, 1000, 1000, t);
     assert.equal(detector.updateDetections(nearCup, t).drinkTriggered, false);
   }
-  detector.updateFace(face, 1000, 1000, 37000);
-  assert.equal(detector.updateDetections(nearCup, 37000).drinkTriggered, true);
-  assert.equal(detector.getSnapshot(37000).drinkCount, 2);
+  detector.updateFace(face, 1000, 1000, 38800);
+  assert.equal(detector.updateDetections(nearCup, 38800).drinkTriggered, true);
+  assert.equal(detector.getSnapshot(38800).drinkCount, 2);
 });
 
 test("posture damage pause caps at 10s while near mouth and cannot pause again until object leaves", () => {
@@ -238,15 +238,15 @@ test("Bug 3: object coming near during cooldown resets the 2s no-near requiremen
     makeDetection("cup", 0.8, { originX: 480, originY: 540, width: 60, height: 100 }),
   ];
 
-  // Trigger drink #1 at t=2000
+  // Trigger drink #1 at t=1600
   detector.updateFace(face, 1000, 1000, 0);
   detector.updateDetections([], 0);
   detector.updateDetections([], 1000);
-  for (const t of [1200, 1400, 1600, 1800]) {
+  for (const t of [1200, 1400, 1600]) {
     detector.updateFace(face, 1000, 1000, t);
     detector.updateDetections(nearCup, t);
   }
-  assert.equal(detector.getSnapshot(1800).drinkCount, 1);
+  assert.equal(detector.getSnapshot(1600).drinkCount, 1);
 
   // Move away for 2.2s during cooldown (t=3000..5200) -> movedAwayDone becomes true
   detector.updateFace(face, 1000, 1000, 3000);

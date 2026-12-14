@@ -324,6 +324,31 @@ export class PlayerProfileManager {
       const next = createEmptyPlayer(displayName, key);
       if (legacy) {
         Object.assign(next, legacy);
+      } else if (this.guestCache.size > 0) {
+        try {
+          const guestProgRaw = this.guestCache.get(PROGRESSION_STORAGE_KEY);
+          if (guestProgRaw) {
+            const parsed = JSON.parse(guestProgRaw);
+            const xp = Math.max(0, Math.floor(Number(parsed?.totalXp) || 0));
+            next.totalXp = xp;
+            next.level = computeLevelForXp(xp);
+          }
+          const guestStreakRaw = this.guestCache.get(BEST_STREAK_STORAGE_KEY);
+          if (guestStreakRaw) {
+            next.bestStreak = Math.max(0, Math.floor(Number(guestStreakRaw) || 0));
+          }
+          const guestHistRaw = this.guestCache.get(HISTORY_STORAGE_KEY);
+          if (guestHistRaw) {
+            const sessions = JSON.parse(guestHistRaw);
+            if (Array.isArray(sessions) && sessions.length > 0) {
+              next.sessions = sessions;
+              const agg = summarizeSessions(sessions);
+              next.totalUprightMs = agg.totalUprightMs;
+              next.totalDrinks = agg.totalDrinks;
+              next.sessionsCount = agg.sessionsCount;
+            }
+          }
+        } catch {}
       }
       this.data.players[key] = next;
     } else {

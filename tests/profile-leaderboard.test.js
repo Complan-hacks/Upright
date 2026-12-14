@@ -240,3 +240,17 @@ test("GlobalLeaderboardClient syncs remote progress onto fresh device and degrad
   assert.equal(offRes.entries[0].name, "Alex");
   assert.equal(offRes.entries[0].totalXp, 340);
 });
+
+test("PlayerProfileManager carries over XP earned while browsing as guest into first named login", () => {
+  const storage = createMemoryStorage();
+  const pm = new PlayerProfileManager(storage);
+  const prog = new ProgressionTracker(pm.scopedStorage, "demo");
+  prog.update({ dtMs: 0, postureState: "GOOD", drinkTriggered: true, nowMs: 1000 });
+  assert.equal(prog.getSnapshot().totalXp, 200);
+
+  const loginRes = pm.login("Sura");
+  assert.equal(loginRes.ok, true);
+  assert.equal(loginRes.player.totalXp, 200);
+  assert.equal(loginRes.player.level, 3);
+  assert.equal(pm.getLeaderboardSubmissionPayload().totalXp, 200);
+});

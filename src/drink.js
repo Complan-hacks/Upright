@@ -1,11 +1,12 @@
-export const ALLOWED_DRINK_CATEGORIES = new Set(["bottle", "cup"]);
-export const MIN_OBJECT_SCORE = 0.4;
+export const ALLOWED_DRINK_CATEGORIES = new Set(["bottle", "cup", "wine glass"]);
+export const MIN_OBJECT_SCORE = 0.25;
 // Tuned from ~200ms to 60ms (~15 Hz) because EfficientDet-Lite0 misses tilted/horizontal
-// translucent bottles during drinking and only scores >= 0.4 for ~267ms while lowering vertically.
+// translucent bottles during drinking and scores lower when held against a face/hand.
 export const OBJECT_DETECT_INTERVAL_MS = 60;
-export const FACE_CACHE_MAX_MS = 2000;
+export const FACE_CACHE_MAX_MS = 4000;
+export const NEAR_MOUTH_FACE_WIDTH_RATIO = 0.9;
 export const DRINK_WINDOW_SIZE = 6;
-export const DRINK_MIN_NEAR_HITS = 4;
+export const DRINK_MIN_NEAR_HITS = 3;
 export const INITIAL_READY_NO_NEAR_MS = 1000;
 export const NEXT_DRINK_NO_NEAR_MS = 2000;
 export const DRINK_COOLDOWN_MS = 30000;
@@ -297,7 +298,7 @@ export class DrinkDetector {
     }
 
     this.closestDistancePx = closestDist;
-    this.thresholdPx = active ? 0.5 * active.faceWidthPx : null;
+    this.thresholdPx = active ? NEAR_MOUTH_FACE_WIDTH_RATIO * active.faceWidthPx : null;
 
     const isNearNow = Boolean(
       active &&
@@ -311,10 +312,7 @@ export class DrinkDetector {
     // Check if object is absent/far for no-near readiness (away or out of frame).
     const isConfirmedNoNear =
       filtered.length === 0 ||
-      (active !== null &&
-        this.thresholdPx !== null &&
-        closestDist !== null &&
-        closestDist > this.thresholdPx);
+      (!isNearNow && active !== null);
 
     if (!this.ready) {
       if (isConfirmedNoNear) {

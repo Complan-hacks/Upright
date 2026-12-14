@@ -438,6 +438,7 @@ const lumaCtx = lumaCanvas.getContext("2d", { willReadFrequently: true });
 
 let heroDemoTimerId = null;
 let heroDemoIndex = 0;
+let lastLeaderboardSyncMs = 0;
 
 const HERO_DEMO_SEQUENCE = [
   { state: BUDDY_STATES.HAPPY, label: "UPRIGHT", cls: "status-good", hull: 100, line: '"Sitting tall! Health is topping up!"' },
@@ -1593,8 +1594,39 @@ function renderLeaderboardPage(resultOverride = null) {
   };
 
   const active = profileManager.getActivePlayer();
-  const entries = Array.isArray(data.entries) ? data.entries : [];
-  const totalCount = Number(data.totalPlayers) || entries.length;
+  let entries = Array.isArray(data.entries) ? data.entries.map((e) => ({ ...e })) : [];
+  if (active) {
+    const existingIdx = entries.findIndex((item) => item.key === active.key);
+    const localUprightSec = Math.round((active.totalUprightMs || 0) / 1000);
+    if (existingIdx >= 0) {
+      const cur = entries[existingIdx];
+      entries[existingIdx] = {
+        ...cur,
+        name: active.displayName,
+        totalXp: Math.max(cur.totalXp || 0, active.totalXp || 0),
+        level: Math.max(cur.level || 1, active.level || 1),
+        bestStreak: Math.max(cur.bestStreak || 0, active.bestStreak || 0),
+        totalUprightSec: Math.max(cur.totalUprightSec || 0, localUprightSec),
+      };
+    } else {
+      entries.push({
+        rank: entries.length + 1,
+        key: active.key,
+        name: active.displayName,
+        totalXp: active.totalXp || 0,
+        level: active.level || 1,
+        bestStreak: active.bestStreak || 0,
+        totalUprightSec: localUprightSec,
+      });
+    }
+    entries.sort((a, b) => {
+      if ((b.totalXp || 0) !== (a.totalXp || 0)) return (b.totalXp || 0) - (a.totalXp || 0);
+      if ((b.bestStreak || 0) !== (a.bestStreak || 0)) return (b.bestStreak || 0) - (a.bestStreak || 0);
+      return (b.totalUprightSec || 0) - (a.totalUprightSec || 0);
+    });
+    entries = entries.map((e, i) => ({ ...e, rank: i + 1 }));
+  }
+  const totalCount = Math.max(Number(data.totalPlayers) || 0, entries.length);
 
   if (lbSyncBadgeEl) {
     lbSyncBadgeEl.textContent = (data.statusText || "GLOBAL STANDINGS").toUpperCase();
@@ -1607,8 +1639,7 @@ function renderLeaderboardPage(resultOverride = null) {
     if (!active) {
       lbYourSummaryEl.textContent = "Sign in with your name to save stats and appear on the board.";
     } else {
-      const selfEntry =
-        data.playerEntry || entries.find((item) => item.key === active.key) || null;
+      const selfEntry = entries.find((item) => item.key === active.key) || data.playerEntry || null;
       if (selfEntry) {
         lbYourSummaryEl.textContent = `${active.displayName} · Rank #${selfEntry.rank} · ${selfEntry.totalXp} XP · Lv ${selfEntry.level}`;
       } else {
@@ -1771,6 +1802,8 @@ function processVideoFrame(timestampMs) {
   );
 
   let drinkTriggeredThisFrame = false;
+  const gameRunningBefore =
+    postureTracker.state === "GOOD" || postureTracker.state === "BAD";
   // Skip ObjectDetector during CALIBRATING to maximize pose/landmark FPS
   if (
     postureTracker.state !== "CALIBRATING" &&
@@ -1783,7 +1816,7 @@ function processVideoFrame(timestampMs) {
       objectResult.detections,
       safeTs,
     );
-    if (drinkUpdate.drinkTriggered) {
+    if (drinkUpdate.drinkTriggered && gameRunningBefore) {
       drinkTriggeredThisFrame = true;
       coolantFlushUntilMs = safeTs + 2500;
       postureTracker.applyDrinkBonus();
@@ -1823,6 +1856,8 @@ function processVideoFrame(timestampMs) {
   // Transition CALIBRATING -> GOOD enters Mission cleanly
   if (prevState === "CALIBRATING" && postureSnapshot.state === "GOOD") {
     const activeMode = settingsStore.get().mode;
+    drinkDetector.reset();
+    lastObjectDetectMs = null;
     sessionStats.start();
     progression.startMission({ mode: activeMode });
     missionGoal.start(activeMode);
@@ -1898,6 +1933,18 @@ function processVideoFrame(timestampMs) {
     for (const ev of xpResult.xpEvents) {
       const multTag = ev.multiplier > 1 ? " • Demo 10x" : "";
       spawnFloatingPill(`+${ev.amount} XP (${ev.reason}${multTag})`, "xp", 0, safeTs);
+    }
+    if (xpResult.xpEvents.length > 0) {
+      const shouldSyncNow =
+        !replayActive &&
+        profileManager.hasActivePlayer() &&
+        (drinkTriggeredThisFrame ||
+          xpResult.leveledUp ||
+          safeTs - lastLeaderboardSyncMs >= 15000);
+      if (shouldSyncNow) {
+        lastLeaderboardSyncMs = safeTs;
+        leaderboardClient.syncCurrentPlayer();
+      }
     }
     if (xpResult.leveledUp) {
       levelUpUntilMs = safeTs + 2500;
@@ -2113,8 +2160,11 @@ function handleRouteChange() {
     setupRedirectNoteEl.classList.add("hidden");
   }
 
-  // Stop webcam when leaving Setup and Mission
+  // Save & stop webcam when leaving Setup and Mission
   if (route !== "setup" && route !== "mission" && !replayActive) {
+    if (postureTracker.baseline && !missionSavedForCurrentRun) {
+      finalizeCurrentMission("ended");
+    }
     stopLoopAndStream();
     if (postureTracker.state === "CALIBRATING") {
       postureTracker.restart();
@@ -2153,7 +2203,10 @@ function handleRouteChange() {
 
   if (route === "leaderboard") {
     renderLeaderboardPage();
-    leaderboardClient.fetchLeaderboard().then((res) => {
+    const loader = profileManager.hasActivePlayer()
+      ? leaderboardClient.syncCurrentPlayer()
+      : leaderboardClient.fetchLeaderboard();
+    loader.then((res) => {
       if (res?.mergedRemote) {
         syncRuntimeStoresAfterProfileChange();
       }
