@@ -24,6 +24,7 @@ import { BlinkTracker } from "./blink.js";
 import { CockpitAudio } from "./audio.js";
 import { MECH_LEVELS, ProgressionTracker } from "./progression.js";
 import {
+  MissionGoalTracker,
   SessionHistoryStore,
   SessionStatsTracker,
   SettingsStore,
@@ -57,7 +58,10 @@ const LIGHT_CHECK_INTERVAL_MS = 500;
 const ROUTES = ["home", "setup", "mission", "summary", "history", "settings"];
 
 // DOM Elements
+const primaryNavEl = document.getElementById("primary-nav");
+const mobileMenuBtnEl = document.getElementById("mobile-menu-btn");
 const navLinks = [...document.querySelectorAll(".nav-link[data-route]")];
+const navStartLinkEl = document.querySelector('.nav-link[data-route="start"]');
 const pageViews = new Map(
   [...document.querySelectorAll(".page-view[data-page]")].map((el) => [
     el.dataset.page,
@@ -71,6 +75,7 @@ const installPwaBtnEl = document.getElementById("install-pwa-btn");
 const heroDemoBadgeEl = document.getElementById("hero-demo-badge");
 const heroBuddyMountEl = document.getElementById("hero-buddy-mount");
 const heroBuddySpeechEl = document.getElementById("hero-buddy-speech");
+const homeStartBtnEl = document.getElementById("home-start-btn");
 
 // Shared Media Elements
 const sharedMediaStageEl = document.getElementById("shared-media-stage");
@@ -79,6 +84,7 @@ const canvasEl = document.getElementById("overlay");
 const ctx = canvasEl.getContext("2d");
 
 // Setup Page
+const setupRedirectNoteEl = document.getElementById("setup-redirect-note");
 const setupPermissionGateEl = document.getElementById("setup-permission-gate");
 const setupModelStatusEl = document.getElementById("setup-model-status");
 const enableCameraBtnEl = document.getElementById("enable-camera-btn");
@@ -97,6 +103,7 @@ const chkLevelEl = document.getElementById("chk-level");
 const chkLevelValEl = document.getElementById("chk-level-val");
 const calibFeedbackEl = document.getElementById("calib-feedback");
 const calibrateBtnEl = document.getElementById("calibrate-btn");
+const calibDisabledReasonEl = document.getElementById("calib-disabled-reason");
 
 // Mission Page
 const missionVideoSlotEl = document.getElementById("mission-video-slot");
@@ -106,31 +113,30 @@ const missionModeChipEl = document.getElementById("mission-mode-chip");
 const missionPauseBtnEl = document.getElementById("mission-pause-btn");
 const missionMuteBtnEl = document.getElementById("mission-mute-btn");
 const missionEndBtnEl = document.getElementById("mission-end-btn");
-const hiddenReturnBannerEl = document.getElementById("hidden-return-banner");
-const dismissHiddenBtnEl = document.getElementById("dismiss-hidden-btn");
 const glitchOverlayEl = document.getElementById("glitch-overlay");
-const noSignalPillEl = document.getElementById("no-signal-pill");
-const lookingAwayPillEl = document.getElementById("looking-away-pill");
-const straightenPillEl = document.getElementById("straighten-pill");
-const eyeWarningPillEl = document.getElementById("eye-warning-pill");
-const coolantPillEl = document.getElementById("coolant-pill");
 const shieldValueEl = document.getElementById("shield-value");
 const shieldBarEl = document.getElementById("shield-bar");
 const hullValueEl = document.getElementById("hull-value");
 const hullBarEl = document.getElementById("hull-bar");
 const streakValueEl = document.getElementById("streak-value");
 const bestStreakValueEl = document.getElementById("best-streak-value");
-const hudStatusValueEl = document.getElementById("hud-status-value");
-const hudInstructionTextEl = document.getElementById("hud-instruction-text");
 const buddyLevelBadgeEl = document.getElementById("buddy-level-badge");
+const missionXpModeBadgeEl = document.getElementById("mission-xp-mode-badge");
 const buddyStateLabelEl = document.getElementById("buddy-state-label");
 const missionBuddyMountEl = document.getElementById("mission-buddy-mount");
 const floatingXpLayerEl = document.getElementById("floating-xp-layer");
 const missionBuddySpeechEl = document.getElementById("mission-buddy-speech");
-const levelUpBannerEl = document.getElementById("level-up-banner");
 const missionXpReadoutEl = document.getElementById("mission-xp-readout");
 const missionXpBarEl = document.getElementById("mission-xp-bar");
-const missionUnlockedPartsEl = document.getElementById("mission-unlocked-parts");
+const goalStatusTextEl = document.getElementById("goal-status-text");
+const goalLabelEl = document.getElementById("goal-label");
+const goalUprightReadoutEl = document.getElementById("goal-upright-readout");
+const goalDrinkReadoutEl = document.getElementById("goal-drink-readout");
+const goalBarEl = document.getElementById("goal-bar");
+const missionVictoryBannerEl = document.getElementById("mission-victory-banner");
+const victorySummaryEl = document.getElementById("victory-summary");
+const victorySummaryBtnEl = document.getElementById("victory-summary-btn");
+const victoryContinueBtnEl = document.getElementById("victory-continue-btn");
 const missionFailedBannerEl = document.getElementById("mission-failed-banner");
 const failSummaryEl = document.getElementById("fail-summary");
 const failSummaryBtnEl = document.getElementById("fail-summary-btn");
@@ -139,6 +145,8 @@ const failRestartBtnEl = document.getElementById("fail-restart-btn");
 // Summary Page
 const summaryEmptyEl = document.getElementById("summary-empty");
 const summaryContentEl = document.getElementById("summary-content");
+const summaryEyebrowEl = document.getElementById("summary-eyebrow");
+const summaryHeadingEl = document.getElementById("summary-heading");
 const summaryConditionBadgeEl = document.getElementById("summary-condition-badge");
 const summaryBuddyMountEl = document.getElementById("summary-buddy-mount");
 const summaryLevelLabelEl = document.getElementById("summary-level-label");
@@ -182,6 +190,8 @@ const reactionTracker = new BotReactionTracker();
 const bot3d = new Bot3DController();
 
 const initialSettings = settingsStore.get();
+progression.setMode(initialSettings.mode);
+const missionGoal = new MissionGoalTracker(initialSettings.mode);
 const postureTracker = new PostureTracker(undefined, initialSettings.mode);
 const drinkDetector = new DrinkDetector();
 const blinkTracker = new BlinkTracker(initialSettings.mode);
@@ -202,8 +212,10 @@ let lastTimestampMs = 0;
 let lastObjectDetectMs = null;
 let coolantFlushUntilMs = 0;
 let levelUpUntilMs = 0;
-let levelUpBannerUntilMs = 0;
 let damageSpeechPending = false;
+let victoryDismissed = false;
+let redirectedToSetupFromMission = false;
+let setupReadyForCalib = { ready: false, reason: "Turn on your camera first so we can check your position." };
 let activeFloaters = [];
 let replayActive = false;
 let manualPaused = false;
@@ -617,39 +629,61 @@ function updateSetupChecklist(poseLandmarks, nowMs) {
     Boolean(lmEarL?.visibility >= 0.6 && lmEarR?.visibility >= 0.6);
   const noseVisible = Boolean(lmNose?.visibility >= 0.6);
 
+  let ready = true;
+  let reason = "Ready! Click Calibrate and hold tall for 3 seconds.";
+
   if (!poseLandmarks) {
-    setCheckRow(chkFaceEl, chkFaceValEl, "warn", "No pose");
-    setCheckRow(chkShouldersEl, chkShouldersValEl, "warn", "Missing");
+    setCheckRow(chkFaceEl, chkFaceValEl, "warn", "Waiting");
+    setCheckRow(chkShouldersEl, chkShouldersValEl, "warn", "Waiting");
     setCheckRow(chkLevelEl, chkLevelValEl, "warn", "Waiting");
+    ready = false;
+    reason = "Waiting to spot you in the camera frame.";
   } else {
     if (earsVisible && noseVisible && !ev.lookingAway) {
       setCheckRow(chkFaceEl, chkFaceValEl, "ok", "Clear");
     } else if (ev.lookingAway) {
       setCheckRow(chkFaceEl, chkFaceValEl, "warn", "Face forward");
+      ready = false;
+      reason = "Turn your face directly toward the camera.";
     } else {
-      setCheckRow(chkFaceEl, chkFaceValEl, "warn", "Ears/nose hidden");
+      setCheckRow(chkFaceEl, chkFaceValEl, "warn", "Hidden");
+      ready = false;
+      reason = "Make sure your nose and both ears are clearly visible.";
     }
 
     if (ev.hasShoulders) {
-      setCheckRow(chkShouldersEl, chkShouldersValEl, "ok", "Visible");
+      setCheckRow(chkShouldersEl, chkShouldersValEl, "ok", "In view");
     } else {
-      setCheckRow(chkShouldersEl, chkShouldersValEl, "warn", "Step back slightly");
+      setCheckRow(chkShouldersEl, chkShouldersValEl, "warn", "Move back slightly");
+      if (ready) {
+        ready = false;
+        reason = "Step or slide back slightly so both shoulders are in view.";
+      }
     }
 
     const tVal = ev.metrics?.T;
     if (typeof tVal === "number") {
       if (Math.abs(tVal) <= CALIBRATION_MAX_T_DEG) {
-        setCheckRow(chkLevelEl, chkLevelValEl, "ok", `${tVal.toFixed(1)}°`);
+        setCheckRow(chkLevelEl, chkLevelValEl, "ok", "Level");
       } else {
-        setCheckRow(chkLevelEl, chkLevelValEl, "warn", `${tVal.toFixed(1)}° (level ≤ 10°)`);
+        setCheckRow(chkLevelEl, chkLevelValEl, "warn", "Tilt a bit");
+        if (ready) {
+          ready = false;
+          reason = "Level your shoulders slightly before calibrating.";
+        }
       }
     } else {
-      setCheckRow(chkLevelEl, chkLevelValEl, "warn", "Need shoulders");
+      setCheckRow(chkLevelEl, chkLevelValEl, "warn", "Waiting");
+      if (ready) {
+        ready = false;
+        reason = "Waiting to measure level shoulders.";
+      }
     }
   }
 
   const light = checkVideoLighting(nowMs);
   setCheckRow(chkLightingEl, chkLightingValEl, light.status, light.text);
+  setupReadyForCalib = { ready, reason };
 }
 
 // FPS helper
@@ -679,6 +713,8 @@ function renderProgressionChip() {
 function applySettingsToRuntime(settings) {
   postureTracker.setMode(settings.mode);
   blinkTracker.setMode(settings.mode);
+  progression.setMode(settings.mode);
+  missionGoal.setMode(settings.mode);
   cockpitAudio.setMuted(!settings.soundEnabled);
   cockpitAudio.setVolume(settings.volume);
   debugPanelEl.classList.toggle("hidden", !settings.debugPanelEnabled);
@@ -689,8 +725,10 @@ function applySettingsToRuntime(settings) {
 function renderMissionHeaderChips() {
   const settings = settingsStore.get();
   missionModeChipEl.textContent =
-    settings.mode === "work" ? "WORK (15s)" : "DEMO (3s)";
-  missionMuteBtnEl.textContent = settings.soundEnabled ? "Audio: On" : "Audio: Muted";
+    settings.mode === "work" ? "WORK • 1x XP" : "DEMO • 10x XP";
+  missionXpModeBadgeEl.textContent =
+    settings.mode === "work" ? "Work 1x XP" : "Demo 10x XP";
+  missionMuteBtnEl.textContent = settings.soundEnabled ? "Sound: On" : "Sound: Muted";
   missionMuteBtnEl.classList.toggle("is-active", !settings.soundEnabled);
   missionPauseBtnEl.textContent = manualPaused ? "Resume" : "Pause";
   missionPauseBtnEl.classList.toggle("is-active", manualPaused);
@@ -747,41 +785,6 @@ function spawnFloatingPill(text, kind = "gain", amount = 1, nowMs = performance.
   }, 1500);
 }
 
-// Mission Instruction Helper
-function getPlainInstruction(snapshot, drinkSnapshot, blinkSnapshot, eyeEnabled) {
-  if (manualPaused) {
-    return "Mission paused. Click Resume whenever you are ready to continue.";
-  }
-  if (snapshot.state === "MISSION_FAILED") {
-    return "Hull breached at 0. End and review summary or restart Setup.";
-  }
-  if (snapshot.signal === "NO SIGNAL") {
-    return "Step back so your head and shoulders are visible inside the frame.";
-  }
-  if (snapshot.settling) {
-    return "Hold still for a moment while sensors re-stabilize.";
-  }
-  if (drinkSnapshot.pauseActive) {
-    return "Drinking detected — posture damage is paused during hydration.";
-  }
-  if (snapshot.damagePaused && snapshot.pauseReason) {
-    return `Paused (${snapshot.pauseReason}): posture drain is frozen temporarily.`;
-  }
-  if (snapshot.lookingAway) {
-    return "Face the screen again to repair Hull and resume XP progress.";
-  }
-  if (snapshot.state === "BAD") {
-    return "Pull shoulders back and lift crown toward the ceiling to stop drain.";
-  }
-  if (snapshot.straightenUp) {
-    return "Slouch detected — straighten up now before Shield begins draining.";
-  }
-  if (eyeEnabled && blinkSnapshot.warn) {
-    return "Low blink rate — blink naturally or focus across the room for +5 XP.";
-  }
-  return "Sit tall with ears aligned over shoulders to repair Hull and earn +1 XP/10 s.";
-}
-
 // Render Mission & Setup UI
 function renderUI(
   snapshot,
@@ -790,12 +793,9 @@ function renderUI(
   nowMs = lastTimestampMs || performance.now(),
 ) {
   const settings = settingsStore.get();
-  const eyeWarnVisible = Boolean(
-    settings.eyeRemindersEnabled && blinkSnapshot.warn,
-  );
   const drinkFlushActive = nowMs <= coolantFlushUntilMs;
 
-  // Calibration feedback (Setup Page)
+  // Calibration feedback & disabled reason (Setup Page)
   if (snapshot.state === "CALIBRATING") {
     const {
       elapsedMs,
@@ -813,16 +813,28 @@ function renderUI(
     calibrateBtnEl.disabled = true;
     if (elapsedMs < minDurationMs) {
       const remaining = Math.max(0, (minDurationMs - elapsedMs) / 1000);
-      calibrateBtnEl.textContent = `Calibrating… ${remaining.toFixed(1)}s`;
+      calibrateBtnEl.textContent = `Checking posture… ${remaining.toFixed(1)}s`;
     } else {
       const timeoutLeft = Math.max(0, (timeoutMs - elapsedMs) / 1000);
       calibrateBtnEl.textContent = `Collecting frames… ${frameCount}/${minFrames} (${timeoutLeft.toFixed(1)}s left)`;
     }
-    calibFeedbackEl.textContent = `Hold upright (|T| <= 10°): ${frameCount}/${minFrames}+ valid frames • ${(elapsedMs / 1000).toFixed(1)}s / ${(timeoutMs / 1000).toFixed(0)}s • ${fpsText} • Top reason: ${topReasonText}`;
+    calibDisabledReasonEl.textContent =
+      "Checking your upright posture now — stay comfortably tall.";
+    calibFeedbackEl.textContent = `Sit upright & look forward: ${frameCount}/${minFrames}+ good frames • ${(elapsedMs / 1000).toFixed(1)}s / ${(timeoutMs / 1000).toFixed(0)}s • ${fpsText} • Top reason: ${topReasonText}`;
     calibFeedbackEl.className = "calib-feedback";
   } else if (snapshot.state === "UNCALIBRATED") {
-    calibrateBtnEl.disabled = !mediaStream && !replayActive;
-    calibrateBtnEl.textContent = "Calibrate & Start Mission (3s+)";
+    const hasStream = Boolean(mediaStream || replayActive);
+    const canCalibrate = hasStream && (setupReadyForCalib.ready || replayActive);
+    calibrateBtnEl.disabled = !canCalibrate;
+    calibrateBtnEl.textContent = "Step 3: Calibrate & Start";
+
+    if (!hasStream) {
+      calibDisabledReasonEl.textContent =
+        "Turn on your camera first so we can check your position.";
+    } else {
+      calibDisabledReasonEl.textContent = setupReadyForCalib.reason;
+    }
+
     if (snapshot.calibration.error) {
       const fpsText = `${Math.round(currentFps)} FPS`;
       const topReasonText = snapshot.calibration.topRejectionReason
@@ -835,10 +847,8 @@ function renderUI(
     }
   }
 
-  // Mission HUD
+  // Mission HUD (plain labels: Armour = Shield, Health = Hull)
   const isNoSignal = snapshot.signal === "NO SIGNAL";
-  const inGameOrCalib =
-    snapshot.state !== "UNCALIBRATED" && snapshot.state !== "MISSION_FAILED";
   const showBadGlitch =
     snapshot.state === "BAD" &&
     !snapshot.frozen &&
@@ -846,20 +856,6 @@ function renderUI(
     !manualPaused;
 
   glitchOverlayEl.classList.toggle("hidden", !showBadGlitch);
-  noSignalPillEl.classList.toggle("hidden", !isNoSignal || !inGameOrCalib);
-  lookingAwayPillEl.classList.toggle(
-    "hidden",
-    !snapshot.lookingAway || isNoSignal || !inGameOrCalib,
-  );
-  straightenPillEl.classList.toggle(
-    "hidden",
-    !snapshot.straightenUp ||
-      snapshot.state !== "GOOD" ||
-      snapshot.frozen ||
-      manualPaused,
-  );
-  eyeWarningPillEl.classList.toggle("hidden", !eyeWarnVisible);
-  coolantPillEl.classList.toggle("hidden", !drinkFlushActive);
 
   const shieldVal = Math.max(0, Math.min(100, snapshot.shield));
   const hullVal = Math.max(0, Math.min(100, snapshot.hull));
@@ -876,42 +872,50 @@ function renderUI(
   const statsSnap = sessionStats.getSnapshot();
   missionTimerEl.textContent = fmtDuration(statsSnap.durationMs);
 
-  const statusText = manualPaused ? "Paused" : snapshot.status;
-  hudStatusValueEl.textContent = statusText;
-  hudInstructionTextEl.textContent = getPlainInstruction(
-    snapshot,
-    drinkSnapshot,
-    blinkSnapshot,
-    settings.eyeRemindersEnabled,
+  // Mission Goal Progress
+  const goalSnap = missionGoal.getSnapshot();
+  goalLabelEl.textContent = goalSnap.label;
+  goalUprightReadoutEl.textContent = `Upright: ${fmtDuration(goalSnap.uprightMs)} / ${fmtDuration(goalSnap.uprightTargetMs)}`;
+  goalDrinkReadoutEl.textContent = `Drinks: ${Math.min(goalSnap.drinks, goalSnap.drinkTarget)} / ${goalSnap.drinkTarget}`;
+  goalBarEl.style.width = `${goalSnap.progressPct}%`;
+  goalStatusTextEl.textContent = goalSnap.achieved
+    ? "Goal Complete!"
+    : `${goalSnap.progressPct}%`;
+  missionVictoryBannerEl.classList.toggle(
+    "hidden",
+    !goalSnap.achieved || victoryDismissed || snapshot.state === "MISSION_FAILED",
   );
+  if (goalSnap.achieved) {
+    victorySummaryEl.textContent = `You stayed upright for ${fmtDuration(goalSnap.uprightTargetMs)} and had ${goalSnap.drinks} drink${goalSnap.drinks === 1 ? "" : "s"}!`;
+  }
 
   statusBadgeEl.className = "status-badge";
   if (snapshot.state === "MISSION_FAILED") {
-    statusBadgeEl.textContent = "MISSION FAILED";
+    statusBadgeEl.textContent = "POWERED DOWN";
     statusBadgeEl.classList.add("status-bad");
   } else if (manualPaused) {
     statusBadgeEl.textContent = "PAUSED";
     statusBadgeEl.classList.add("status-neutral");
   } else if (snapshot.state === "CALIBRATING") {
-    statusBadgeEl.textContent = "CALIBRATING";
+    statusBadgeEl.textContent = "CHECKING POSTURE";
     statusBadgeEl.classList.add("status-warn");
   } else if (snapshot.state === "UNCALIBRATED") {
-    statusBadgeEl.textContent = "STANDBY";
+    statusBadgeEl.textContent = "READY";
     statusBadgeEl.classList.add("status-neutral");
   } else if (isNoSignal) {
-    statusBadgeEl.textContent = "NO SIGNAL";
+    statusBadgeEl.textContent = "OUT OF VIEW";
     statusBadgeEl.classList.add("status-warn");
   } else if (snapshot.settling) {
     statusBadgeEl.textContent = "SETTLING";
     statusBadgeEl.classList.add("status-warn");
   } else if (snapshot.damagePaused) {
     statusBadgeEl.textContent = snapshot.pauseReason
-      ? `PAUSED (${snapshot.pauseReason.toUpperCase()})`
-      : "DAMAGE PAUSED";
+      ? snapshot.pauseReason.toUpperCase()
+      : "PAUSED";
     statusBadgeEl.classList.add("status-warn");
   } else if (snapshot.lookingAway) {
     statusBadgeEl.textContent =
-      snapshot.state === "BAD" ? "LOOKING AWAY (BAD)" : "LOOKING AWAY";
+      snapshot.state === "BAD" ? "LOOKING AWAY (SLOUCHING)" : "LOOKING AWAY";
     statusBadgeEl.classList.add(
       snapshot.state === "BAD" ? "status-bad" : "status-warn",
     );
@@ -922,11 +926,11 @@ function renderUI(
     statusBadgeEl.textContent = "UPRIGHT";
     statusBadgeEl.classList.add("status-good");
   } else if (snapshot.state === "BAD") {
-    statusBadgeEl.textContent = "BAD POSTURE";
+    statusBadgeEl.textContent = "SLOUCHING";
     statusBadgeEl.classList.add("status-bad");
   }
 
-  // 3D Mech Buddy & XP display
+  // 3D Bot Companion & Unified Speech Bubble
   const levelUpActive = nowMs <= levelUpUntilMs;
   const buddyState = resolveBuddyState({
     postureSnapshot: snapshot,
@@ -940,6 +944,8 @@ function renderUI(
   renderProgressionChip();
 
   buddyLevelBadgeEl.textContent = `LV ${prog.level} • ${prog.currentPart}`;
+  missionXpModeBadgeEl.textContent =
+    prog.xpMultiplier > 1 ? `Demo ${prog.xpMultiplier}x XP` : "Work 1x XP";
   buddyStateLabelEl.textContent = BUDDY_CONDITION_LABELS[buddyState] || buddyState;
 
   const speechText = buddySpeech.update(buddyState, {
@@ -960,23 +966,20 @@ function renderUI(
   }
 
   if (prog.nextMinXp !== null) {
-    missionXpReadoutEl.textContent = `${prog.totalXp} / ${prog.nextMinXp} XP (+${prog.sessionXpEarned} run)`;
+    missionXpReadoutEl.textContent = `${prog.totalXp} / ${prog.nextMinXp} XP (+${prog.sessionXpEarned} now)`;
   } else {
-    missionXpReadoutEl.textContent = `${prog.totalXp} XP (MAX LV • +${prog.sessionXpEarned} run)`;
+    missionXpReadoutEl.textContent = `${prog.totalXp} XP (MAX LV • +${prog.sessionXpEarned} now)`;
   }
   missionXpBarEl.style.width = `${(prog.progressRatio * 100).toFixed(1)}%`;
-  missionUnlockedPartsEl.textContent = `Parts: ${prog.unlockedParts.join(" • ")}`;
-
-  levelUpBannerEl.classList.toggle("hidden", nowMs > levelUpBannerUntilMs);
 
   // Mission Failed banner
   const isFailed = snapshot.state === "MISSION_FAILED";
   missionFailedBannerEl.classList.toggle("hidden", !isFailed);
   if (isFailed) {
-    failSummaryEl.textContent = `Drinks: ${snapshot.streak} • Upright: ${statsSnap.uprightPct}% • Session XP: +${prog.sessionXpEarned}`;
+    failSummaryEl.textContent = `Drinks: ${snapshot.streak} • Upright: ${statsSnap.uprightPct}% • Earned: +${prog.sessionXpEarned} XP`;
   }
 
-  // Debug Telemetry Panel
+  // Developer Details Panel (D key or Settings)
   if (settings.debugPanelEnabled) {
     dbgStateEl.textContent = `${snapshot.state} | ${snapshot.signal}`;
     const raw = snapshot.rawMetrics;
@@ -1036,8 +1039,14 @@ function finalizeCurrentMission(endReason = "ended") {
 
   const stats = sessionStats.getSnapshot();
   const prog = progression.getSnapshot();
-  const finalCondition =
+  const effectiveReason =
     endReason === "hull_zero" || snap.state === "MISSION_FAILED" || snap.hull <= 0
+      ? "hull_zero"
+      : missionGoal.achieved
+        ? "victory"
+        : endReason;
+  const finalCondition =
+    effectiveReason === "hull_zero"
       ? BUDDY_STATES.POWERED_DOWN
       : resolveHealthMood(snap.hull);
 
@@ -1051,7 +1060,7 @@ function finalizeCurrentMission(endReason = "ended") {
     xpEarned: prog.sessionXpEarned,
     endLevel: prog.level,
     finalCondition,
-    endReason,
+    endReason: effectiveReason,
   });
 
   return latestSummary;
@@ -1068,6 +1077,17 @@ function renderSummaryPage() {
 
   summaryEmptyEl.classList.add("hidden");
   summaryContentEl.classList.remove("hidden");
+
+  if (summary.endReason === "victory") {
+    summaryEyebrowEl.textContent = "MISSION VICTORY";
+    summaryHeadingEl.textContent = "Goal Complete!";
+  } else if (summary.endReason === "hull_zero") {
+    summaryEyebrowEl.textContent = "BOT POWERED DOWN";
+    summaryHeadingEl.textContent = "Mission Summary";
+  } else {
+    summaryEyebrowEl.textContent = "SESSION RECAP";
+    summaryHeadingEl.textContent = "Mission Summary";
+  }
 
   const cond = summary.finalCondition || BUDDY_STATES.HAPPY;
   summaryConditionBadgeEl.textContent = BUDDY_CONDITION_LABELS[cond] || cond;
@@ -1098,7 +1118,7 @@ function renderSummaryPage() {
   summaryXpNextEl.textContent =
     prog.nextMinXp !== null
       ? `${prog.xpNeededForNext} XP to Lv ${prog.nextLevel} (${prog.nextPart})`
-      : "Maximum mech level reached (Lv 5)";
+      : "Maximum bot level reached (Lv 5)";
 
   sumDurationEl.textContent = fmtDuration(summary.durationMs);
   sumUprightPctEl.textContent = `${summary.uprightPct}%`;
@@ -1153,17 +1173,20 @@ function renderHistoryPage() {
         hour: "2-digit",
         minute: "2-digit",
       });
-      const condText = BUDDY_CONDITION_LABELS[s.finalCondition] || s.finalCondition;
+      const condText =
+        s.endReason === "victory"
+          ? `Victory (${BUDDY_CONDITION_LABELS[s.finalCondition] || s.finalCondition})`
+          : BUDDY_CONDITION_LABELS[s.finalCondition] || s.finalCondition;
       return `
         <tr>
-          <td>${escapeHtml(dateStr)}</td>
-          <td>${escapeHtml(s.mode.toUpperCase())}</td>
-          <td>${fmtDuration(s.durationMs)}</td>
-          <td>${s.uprightPct}%</td>
-          <td>${s.slouchCount}</td>
-          <td>${s.drinks}</td>
-          <td>+${s.xpEarned} XP (Lv ${s.endLevel})</td>
-          <td>${escapeHtml(condText)}</td>
+          <td data-label="When">${escapeHtml(dateStr)}</td>
+          <td data-label="Mode">${escapeHtml(s.mode.toUpperCase())}</td>
+          <td data-label="Time">${fmtDuration(s.durationMs)}</td>
+          <td data-label="% Upright">${s.uprightPct}%</td>
+          <td data-label="Slouches">${s.slouchCount}</td>
+          <td data-label="Drinks">${s.drinks}</td>
+          <td data-label="XP">+${s.xpEarned} XP (Lv ${s.endLevel})</td>
+          <td data-label="Result">${escapeHtml(condText)}</td>
         </tr>
       `;
     })
@@ -1310,10 +1333,13 @@ function processVideoFrame(timestampMs) {
 
   // Transition CALIBRATING -> GOOD enters Mission cleanly
   if (prevState === "CALIBRATING" && postureSnapshot.state === "GOOD") {
+    const activeMode = settingsStore.get().mode;
     sessionStats.start();
-    progression.startMission();
+    progression.startMission({ mode: activeMode });
+    missionGoal.start(activeMode);
     reactionTracker.reset(postureSnapshot.shield, postureSnapshot.hull);
     missionSavedForCurrentRun = false;
+    victoryDismissed = false;
     manualPaused = false;
     damageSpeechPending = false;
     buddySpeech.reset();
@@ -1325,7 +1351,7 @@ function processVideoFrame(timestampMs) {
   const isGameActive =
     postureSnapshot.state === "GOOD" || postureSnapshot.state === "BAD";
 
-  // React to every Shield/Hull point lost (flinch + -1) or gained (+1), grouped cleanly
+  // React to every Armour/Health point lost (flinch + -1) or gained (+1), grouped cleanly
   if (isGameActive || postureSnapshot.state === "MISSION_FAILED") {
     const rx = reactionTracker.update({
       shield: postureSnapshot.shield,
@@ -1347,13 +1373,27 @@ function processVideoFrame(timestampMs) {
     isGameActive,
   });
 
-  // Track session stats & XP during active game
+  // Track session stats, mission goal & XP during active game
   if (isGameActive) {
-    const { dtMs } = sessionStats.update({
+    const { dtMs, snapshot: statsNow } = sessionStats.update({
       nowMs: safeTs,
       postureSnapshot,
       manualPaused,
     });
+    const goalNow = missionGoal.update({
+      uprightMs: statsNow.uprightMs,
+      drinks: Math.max(statsNow.drinks, postureSnapshot.streak),
+    });
+    if (goalNow.justAchieved) {
+      cockpitAudio.playDrinkChime();
+      levelUpUntilMs = safeTs + 2500;
+      buddySpeech.announce(
+        "Victory! We completed our mission goal together!",
+        BUDDY_STATES.LEVEL_UP,
+        safeTs,
+      );
+    }
+
     const xpResult = progression.update({
       dtMs,
       postureState: postureSnapshot.state,
@@ -1366,13 +1406,16 @@ function processVideoFrame(timestampMs) {
     });
 
     for (const ev of xpResult.xpEvents) {
-      spawnFloatingPill(`+${ev.amount} XP (${ev.reason})`, "xp", 0, safeTs);
+      const multTag = ev.multiplier > 1 ? " • Demo 10x" : "";
+      spawnFloatingPill(`+${ev.amount} XP (${ev.reason}${multTag})`, "xp", 0, safeTs);
     }
     if (xpResult.leveledUp) {
       levelUpUntilMs = safeTs + 2500;
-      levelUpBannerUntilMs = safeTs + 5000;
-      levelUpBannerEl.textContent = `LEVEL UP! Lv ${xpResult.newLevel} unlocked: ${xpResult.unlockedPart}`;
-      levelUpBannerEl.classList.remove("hidden");
+      buddySpeech.announce(
+        `Level ${xpResult.newLevel} unlocked! Thanks for taking care of us!`,
+        BUDDY_STATES.LEVEL_UP,
+        safeTs,
+      );
     }
   }
 
@@ -1435,7 +1478,7 @@ async function prepareSetupPage() {
       setupModelStatusEl.textContent = msg;
     });
     setupModelStatusEl.textContent =
-      "On-device models loaded and cached. Ready when you allow camera access.";
+      "Posture checks are ready on your device. Click Turn On Camera when ready.";
     enableCameraBtnEl.disabled = false;
   } catch (err) {
     showSetupError(err);
@@ -1467,7 +1510,10 @@ async function startCameraInSetup() {
       drinkDetector.reset();
       blinkTracker.reset();
     }
-    calibrateBtnEl.disabled = false;
+    setupReadyForCalib = {
+      ready: false,
+      reason: "Waiting to spot your face and shoulders.",
+    };
     renderUI(postureTracker.getSnapshot());
     animationFrameId = requestAnimationFrame(renderFrame);
   } catch (err) {
@@ -1498,8 +1544,15 @@ function navigateTo(route) {
 function handleRouteChange() {
   let route = parseRouteFromHash();
 
-  // Guard Mission if no calibrated baseline (unless replay active)
+  // Close compact mobile drawer on navigation
+  if (primaryNavEl) {
+    primaryNavEl.classList.remove("is-open");
+    mobileMenuBtnEl?.setAttribute("aria-expanded", "false");
+  }
+
+  // Guard Mission if no calibrated posture check yet (unless replay active)
   if (route === "mission" && !postureTracker.baseline && !replayActive) {
+    redirectedToSetupFromMission = true;
     window.location.hash = "#/setup";
     return;
   }
@@ -1508,16 +1561,32 @@ function handleRouteChange() {
   clearConfirmPending = false;
   clearHistoryBtnEl.textContent = "Clear Data";
 
+  // Unified Start link targets Mission when active, otherwise Setup
+  const startHref = postureTracker.baseline ? "#/mission" : "#/setup";
+  if (navStartLinkEl) navStartLinkEl.setAttribute("href", startHref);
+  if (homeStartBtnEl) homeStartBtnEl.setAttribute("href", startHref);
+
   // Show active page & nav highlight
   for (const [key, el] of pageViews.entries()) {
     el.classList.toggle("hidden", key !== route);
   }
   for (const link of navLinks) {
-    if (link.dataset.route === route) {
+    const linkRoute = link.dataset.route;
+    const isActive =
+      linkRoute === route ||
+      (linkRoute === "start" && (route === "setup" || route === "mission"));
+    if (isActive) {
       link.setAttribute("aria-current", "page");
     } else {
       link.removeAttribute("aria-current");
     }
+  }
+
+  if (route === "setup") {
+    setupRedirectNoteEl.classList.toggle("hidden", !redirectedToSetupFromMission);
+    redirectedToSetupFromMission = false;
+  } else {
+    setupRedirectNoteEl.classList.add("hidden");
   }
 
   // Stop webcam when leaving Setup and Mission
@@ -1606,6 +1675,18 @@ missionEndBtnEl.addEventListener("click", () => {
   navigateTo("summary");
 });
 
+victorySummaryBtnEl.addEventListener("click", () => {
+  finalizeCurrentMission("victory");
+  stopLoopAndStream();
+  manualPaused = false;
+  navigateTo("summary");
+});
+
+victoryContinueBtnEl.addEventListener("click", () => {
+  victoryDismissed = true;
+  missionVictoryBannerEl.classList.add("hidden");
+});
+
 failSummaryBtnEl.addEventListener("click", () => {
   finalizeCurrentMission("hull_zero");
   stopLoopAndStream();
@@ -1617,9 +1698,11 @@ failRestartBtnEl.addEventListener("click", () => {
   drinkDetector.reset();
   blinkTracker.reset();
   sessionStats.reset();
+  missionGoal.start(settingsStore.get().mode);
   reactionTracker.reset(100, 100);
   buddySpeech.reset();
   damageSpeechPending = false;
+  victoryDismissed = false;
   levelUpUntilMs = 0;
   coolantFlushUntilMs = 0;
   missionSavedForCurrentRun = false;
@@ -1627,9 +1710,9 @@ failRestartBtnEl.addEventListener("click", () => {
   navigateTo("setup");
 });
 
-dismissHiddenBtnEl.addEventListener("click", () => {
-  hiddenPausedNotice = false;
-  hiddenReturnBannerEl.classList.add("hidden");
+mobileMenuBtnEl?.addEventListener("click", () => {
+  const open = primaryNavEl.classList.toggle("is-open");
+  mobileMenuBtnEl.setAttribute("aria-expanded", String(open));
 });
 
 clearHistoryBtnEl.addEventListener("click", () => {
@@ -1674,7 +1757,7 @@ setDebugToggleEl.addEventListener("click", () => {
   applySettingsToRuntime(settingsStore.update({ debugPanelEnabled: next }));
 });
 
-// Tab Visibility Pause + Return Banner
+// Tab Visibility Pause + Unified Speech Return Notice
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     if (
@@ -1689,7 +1772,13 @@ document.addEventListener("visibilitychange", () => {
       hiddenPausedNotice = true;
     }
   } else if (hiddenPausedNotice && currentRoute === "mission") {
-    hiddenReturnBannerEl.classList.remove("hidden");
+    hiddenPausedNotice = false;
+    buddySpeech.announce(
+      "Welcome back! I paused while the tab was hidden to protect your stats.",
+      BUDDY_STATES.CURIOUS,
+      performance.now(),
+    );
+    renderUI(postureTracker.getSnapshot());
   }
 });
 
@@ -1777,14 +1866,15 @@ if (import.meta.env.DEV) {
         lastObjectDetectMs = null;
         coolantFlushUntilMs = 0;
         levelUpUntilMs = 0;
-        levelUpBannerUntilMs = 0;
         manualPaused = false;
+        victoryDismissed = false;
         damageSpeechPending = false;
         missionSavedForCurrentRun = false;
         frameTimestampsMs = [];
         currentFps = 0;
         sessionStats.start();
-        progression.startMission();
+        progression.startMission({ mode: postureTracker.mode });
+        missionGoal.start(postureTracker.mode);
         reactionTracker.reset(100, 100);
         buddySpeech.reset();
         const snap = keepBaseline

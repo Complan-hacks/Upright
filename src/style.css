@@ -86,8 +86,18 @@ summary:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  flex-wrap: wrap;
+  gap: 12px;
+  position: relative;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mobile-menu-btn {
+  display: none;
 }
 
 .brand {
@@ -299,10 +309,29 @@ summary:focus-visible {
 /* Home */
 .hero-grid {
   display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
+  grid-template-columns: 1.18fr 0.92fr;
   gap: 28px;
   align-items: center;
   padding: 12px 0 28px;
+}
+
+.hero-bot-featured {
+  padding: 20px;
+}
+
+.buddy-stage {
+  width: 240px;
+  height: 240px;
+}
+
+.buddy-stage.buddy-hero-stage {
+  width: min(360px, 100%);
+  height: 330px;
+}
+
+.buddy-stage.buddy-mission-stage {
+  width: min(400px, 100%);
+  height: clamp(280px, 42vh, 380px);
 }
 
 .hero-title {
@@ -600,10 +629,53 @@ summary:focus-visible {
   color: #fecaca;
 }
 
+.how-to-sit-box {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+
+.sit-guide-svg {
+  width: 108px;
+  height: 82px;
+  flex-shrink: 0;
+}
+
+.sit-tips {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 13px;
+  color: var(--muted);
+  display: grid;
+  gap: 4px;
+}
+
+.subcard-title {
+  margin: 0 0 10px;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.setup-actions-col {
+  display: grid;
+  gap: 8px;
+}
+
 .setup-actions {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+.disabled-reason {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 /* Mission */
@@ -647,12 +719,71 @@ summary:focus-visible {
 
 .mission-grid {
   display: grid;
-  grid-template-columns: 1.45fr 0.85fr;
+  grid-template-columns: 1.35fr 0.95fr;
   gap: 18px;
   align-items: start;
 }
 
-.mission-camera-col {
+.mission-side-col {
+  display: grid;
+  gap: 14px;
+}
+
+.goal-card {
+  padding: 14px 16px;
+  display: grid;
+  gap: 8px;
+}
+
+.goal-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.goal-checks {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-chip {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.victory-banner {
+  margin-top: 16px;
+  border-color: var(--accent);
+  background: var(--accent-dim);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.victory-tag {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+}
+
+.victory-banner h2 {
+  margin: 4px 0;
+}
+
+.victory-banner p {
+  margin: 0;
+  color: var(--text);
+}
+
+.mission-stage-col {
   display: grid;
   gap: 14px;
 }
@@ -839,16 +970,6 @@ summary:focus-visible {
   display: flex;
   justify-content: center;
   align-items: center;
-}
-
-.buddy-stage {
-  width: 210px;
-  height: 210px;
-}
-
-.buddy-stage.buddy-large {
-  width: 250px;
-  height: 250px;
 }
 
 .mech-svg {
@@ -1391,6 +1512,35 @@ summary:focus-visible {
   }
 }
 
+@media (max-width: 720px) {
+  .mobile-menu-btn {
+    display: inline-flex;
+  }
+
+  .site-nav {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 12px;
+    right: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px;
+    flex-direction: column;
+    align-items: stretch;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55);
+  }
+
+  .site-nav.is-open {
+    display: flex;
+  }
+
+  .nav-link {
+    padding: 10px 12px;
+  }
+}
+
 @media (max-width: 640px) {
   .telemetry-strip {
     grid-template-columns: 1fr 1fr;
@@ -1404,9 +1554,61 @@ summary:focus-visible {
     grid-template-columns: 1fr;
   }
 
-  .buddy-stage.buddy-large {
-    width: 200px;
-    height: 200px;
+  .buddy-stage.buddy-hero-stage,
+  .buddy-stage.buddy-mission-stage {
+    height: 260px;
+  }
+
+  /* Turn tables into clean mobile cards */
+  .table-wrap {
+    background: transparent;
+    border: none;
+    overflow: visible;
+  }
+
+  .reward-cards-mobile thead {
+    display: none;
+  }
+
+  .reward-cards-mobile,
+  .reward-cards-mobile tbody,
+  .reward-cards-mobile tr,
+  .reward-cards-mobile td {
+    display: block;
+    width: 100%;
+  }
+
+  .reward-cards-mobile tr {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+  }
+
+  .reward-cards-mobile td {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 6px 0;
+    border-bottom: 1px solid rgba(33, 50, 77, 0.5);
+    text-align: right;
+  }
+
+  .reward-cards-mobile tr td:last-child {
+    border-bottom: none;
+  }
+
+  .reward-cards-mobile td::before {
+    content: attr(data-label);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    text-align: left;
+    flex-shrink: 0;
   }
 }
 

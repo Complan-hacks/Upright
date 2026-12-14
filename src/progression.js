@@ -5,6 +5,8 @@ export const UPRIGHT_XP_AMOUNT = 1;
 export const DRINK_XP_AMOUNT = 20;
 export const EYE_CLEAR_XP_AMOUNT = 5;
 export const EYE_CLEAR_COOLDOWN_MS = 300000; // Once per 5 min (300 s)
+export const DEMO_XP_MULTIPLIER = 10;
+export const WORK_XP_MULTIPLIER = 1;
 
 export const MECH_LEVELS = [
   { level: 1, minXp: 0, part: "Core Chassis", desc: "Monovisor & titanium torso" },
@@ -71,8 +73,9 @@ function getDefaultStorage() {
 }
 
 export class ProgressionTracker {
-  constructor(storage = getDefaultStorage()) {
+  constructor(storage = getDefaultStorage(), initialMode = "work") {
     this.storage = storage;
+    this.mode = initialMode === "demo" ? "demo" : "work";
     this.totalXp = 0;
     this.level = 1;
     this.#load();
@@ -82,6 +85,15 @@ export class ProgressionTracker {
     this.uprightAccumMs = 0;
     this.lastEyeClearXpMs = null;
     this.wasEyeWarnActive = false;
+  }
+
+  setMode(mode) {
+    this.mode = mode === "demo" ? "demo" : "work";
+    return this.getSnapshot();
+  }
+
+  getXpMultiplier() {
+    return this.mode === "demo" ? DEMO_XP_MULTIPLIER : WORK_XP_MULTIPLIER;
   }
 
   #load() {
@@ -121,7 +133,10 @@ export class ProgressionTracker {
     }
   }
 
-  startMission() {
+  startMission({ mode } = {}) {
+    if (mode === "demo" || mode === "work") {
+      this.mode = mode;
+    }
     this.sessionXpEarned = 0;
     this.sessionStartLevel = this.level;
     this.uprightAccumMs = 0;
@@ -135,16 +150,20 @@ export class ProgressionTracker {
     this.wasEyeWarnActive = false;
   }
 
-  #grantXp(amount, reason, events) {
-    if (amount <= 0) {
+  #grantXp(baseAmount, reason, events) {
+    if (baseAmount <= 0) {
       return;
     }
+    const mult = this.getXpMultiplier();
+    const amount = baseAmount * mult;
     const prevLevel = this.level;
     this.totalXp += amount;
     this.sessionXpEarned += amount;
     this.level = computeLevelForXp(this.totalXp);
     events.push({
       amount,
+      baseAmount,
+      multiplier: mult,
       reason,
       leveledUp: this.level > prevLevel,
       newLevel: this.level,
@@ -186,15 +205,15 @@ export class ProgressionTracker {
       this.uprightAccumMs += dtMs;
       while (this.uprightAccumMs >= UPRIGHT_XP_INTERVAL_MS) {
         this.uprightAccumMs -= UPRIGHT_XP_INTERVAL_MS;
-        this.#grantXp(UPRIGHT_XP_AMOUNT, "Upright streak", events);
+        this.#grantXp(UPRIGHT_XP_AMOUNT, "Stayed upright", events);
       }
     }
 
     if (drinkTriggered) {
-      this.#grantXp(DRINK_XP_AMOUNT, "Coolant Flush", events);
+      this.#grantXp(DRINK_XP_AMOUNT, "Drank water", events);
     }
 
-    // +5 XP when an active eye warning clears, max once per 5 min.
+    // +5 base XP when an active eye warning clears, max once per 5 min.
     if (eyeWarn) {
       this.wasEyeWarnActive = true;
     } else if (this.wasEyeWarnActive && !frozen) {
@@ -204,7 +223,7 @@ export class ProgressionTracker {
         nowMs - this.lastEyeClearXpMs >= EYE_CLEAR_COOLDOWN_MS;
       if (cooldownOk) {
         this.lastEyeClearXpMs = nowMs;
-        this.#grantXp(EYE_CLEAR_XP_AMOUNT, "Eyes rested", events);
+        this.#grantXp(EYE_CLEAR_XP_AMOUNT, "Rested eyes", events);
       }
     }
 
@@ -242,8 +261,11 @@ export class ProgressionTracker {
   }
 
   getSnapshot() {
+    const multiplier = this.getXpMultiplier();
     return {
       ...getLevelDetails(this.totalXp),
+      mode: this.mode,
+      xpMultiplier: multiplier,
       sessionXpEarned: this.sessionXpEarned,
       sessionStartLevel: this.sessionStartLevel,
       uprightProgressRatio: Math.min(

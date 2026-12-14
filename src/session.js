@@ -169,6 +169,77 @@ export function computeHistoryTrend(sessions) {
   };
 }
 
+export const MISSION_GOALS = {
+  demo: {
+    uprightTargetMs: 30000,
+    drinkTarget: 1,
+    label: "Stay upright 30 seconds and drink once",
+  },
+  work: {
+    uprightTargetMs: 180000,
+    drinkTarget: 1,
+    label: "Stay upright 3 minutes and drink once",
+  },
+};
+
+export class MissionGoalTracker {
+  constructor(mode = "demo") {
+    this.mode = mode === "work" ? "work" : "demo";
+    this.achieved = false;
+    this.uprightMs = 0;
+    this.drinks = 0;
+  }
+
+  start(mode = this.mode) {
+    this.mode = mode === "work" ? "work" : "demo";
+    this.achieved = false;
+    this.uprightMs = 0;
+    this.drinks = 0;
+    return this.getSnapshot();
+  }
+
+  setMode(mode) {
+    this.mode = mode === "work" ? "work" : "demo";
+    return this.getSnapshot();
+  }
+
+  update({ uprightMs = 0, drinks = 0 } = {}) {
+    this.uprightMs = Math.max(0, Number(uprightMs) || 0);
+    this.drinks = Math.max(0, Number(drinks) || 0);
+    const goal = MISSION_GOALS[this.mode] || MISSION_GOALS.demo;
+    const uprightDone = this.uprightMs >= goal.uprightTargetMs;
+    const drinksDone = this.drinks >= goal.drinkTarget;
+    let justAchieved = false;
+    if (!this.achieved && uprightDone && drinksDone) {
+      this.achieved = true;
+      justAchieved = true;
+    }
+    return {
+      ...this.getSnapshot(),
+      justAchieved,
+    };
+  }
+
+  getSnapshot() {
+    const goal = MISSION_GOALS[this.mode] || MISSION_GOALS.demo;
+    const uprightRatio = Math.min(1, this.uprightMs / goal.uprightTargetMs);
+    const drinkRatio = Math.min(1, this.drinks / goal.drinkTarget);
+    const progressPct = Math.round(((uprightRatio + drinkRatio) / 2) * 100);
+    return {
+      mode: this.mode,
+      label: goal.label,
+      uprightTargetMs: goal.uprightTargetMs,
+      drinkTarget: goal.drinkTarget,
+      uprightMs: this.uprightMs,
+      drinks: this.drinks,
+      uprightDone: this.uprightMs >= goal.uprightTargetMs,
+      drinksDone: this.drinks >= goal.drinkTarget,
+      achieved: this.achieved,
+      progressPct,
+    };
+  }
+}
+
 export class SessionHistoryStore {
   constructor(storage = getDefaultStorage()) {
     this.storage = storage;
@@ -218,7 +289,12 @@ export class SessionHistoryStore {
       xpEarned: Math.max(0, Math.round(summary.xpEarned || 0)),
       endLevel: Math.max(1, Math.round(summary.endLevel || 1)),
       finalCondition: summary.finalCondition || "happy",
-      endReason: summary.endReason === "hull_zero" ? "hull_zero" : "ended",
+      endReason:
+        summary.endReason === "hull_zero"
+          ? "hull_zero"
+          : summary.endReason === "victory"
+            ? "victory"
+            : "ended",
     };
 
     this.sessions.unshift(entry);

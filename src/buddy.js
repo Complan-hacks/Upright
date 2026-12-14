@@ -29,64 +29,64 @@ export const SPEECH_LOSS_STEP = 10;
 
 export const MOOD_SPEECH_LINES = {
   [BUDDY_STATES.HAPPY]: [
-    "Spine aligned and feeling bright!",
-    "Steady posture keeps my core glowing.",
-    "You are making this look easy, friend.",
-    "All systems cozy and right on track.",
+    "Sitting tall! My health is topping up!",
+    "Nice and upright—we are doing great together.",
+    "Steady posture keeps us both feeling bright.",
+    "You are making this look easy, friend!",
   ],
   [BUDDY_STATES.WORRIED]: [
-    "My armour took a few scuffs there.",
-    "I'm getting a little uneasy—sit tall when you can.",
-    "We can steady this together, deep breath.",
-    "Easy now, lift those shoulders gently.",
+    "My health dipped a little—sit tall when you can!",
+    "I'm getting a bit worried, let's lift up gently.",
+    "Take a deep breath and stack your head upright.",
+    "We can steady this together—shoulders relaxed!",
   ],
   [BUDDY_STATES.SAD]: [
-    "Hull is hurting a bit—could use an upright stretch.",
-    "I feel a little droopy down here.",
-    "Please sit tall so I can patch back up.",
-    "Rough patch, but we can bounce right back.",
+    "My health is getting low—could we sit tall?",
+    "Feeling a bit droopy down here.",
+    "Please straighten up so I can recover my health!",
+    "Tough moment, but sitting tall heals me right up.",
   ],
   [BUDDY_STATES.DIZZY]: [
     "Whoa, everything is spinning a little!",
-    "Ouch! My armour! Hold steady for me!",
-    "Sparks flying—just sit upright to calm my circuits.",
-    "Hang in there with me, hull is super low!",
+    "Ouch! My armour!",
+    "Sit upright right now so I can steady myself!",
+    "Hang in there with me—my health is almost out!",
   ],
   [BUDDY_STATES.POWERED_DOWN]: [
-    "Powering down to rest. You gave it a good run.",
-    "Core offline. Grab some water and stretch out.",
-    "Zero hull left—let's recharge before next round.",
-    "Taking a quiet nap. Ready whenever you are.",
+    "Powering down to rest. You gave it a solid try!",
+    "Zero health left—grab some water and stretch out.",
+    "Taking a quick nap. Ready whenever you want to restart!",
+    "Let's recharge together before our next mission.",
   ],
   [BUDDY_STATES.NERVOUS]: [
-    "Uh oh, spine is tipping—straighten up!",
-    "Careful! Feel that lean starting?",
-    "Quick check: stack your ears above shoulders!",
-    "Nervous beep—ease back upright before drain starts!",
+    "Careful! You're starting to slouch—straighten up!",
+    "Heads up! Lift your chest before my armour drops!",
+    "Easy check: ears over shoulders keeps me safe!",
+    "Getting nervous—sit upright before damage starts!",
   ],
   [BUDDY_STATES.DRINKING]: [
     "Ahh, that's refreshing!",
-    "Coolant Flush! Shields feel brand new!",
-    "Hydration boost tastes amazing—thank you!",
-    "Gulp, spin, and back to full armour!",
+    "Yum! Drinking water brought my armour back to full!",
+    "Thanks for hydrating—that felt amazing!",
+    "Refresh boost! My armour is shiny and new!",
   ],
   [BUDDY_STATES.LEVEL_UP]: [
-    "Starlight upgrade! Check out the new gear!",
-    "Level up! We make a great team!",
-    "Woohoo! Growing stronger one habit at a time!",
-    "New part locked in—look at that shine!",
+    "Woohoo! Goal and level boost—check out my new gear!",
+    "Level up! Look how strong we are getting!",
+    "Starlight upgrade! You earned that!",
+    "New part unlocked—we make an awesome team!",
   ],
   [BUDDY_STATES.SLEEPY]: [
-    "Yawn… optics feel dry, blink a few times.",
-    "Let's rest those eyes away from the screen.",
-    "Soft blink break? My visor is getting sleepy too.",
-    "Take a gentle gaze across the room for a second.",
+    "Yawn… please blink and rest your eyes a moment.",
+    "My eyes feel dry—look away from the screen briefly!",
+    "Quick blink break? It helps both of us!",
+    "Let's gaze across the room to refresh your eyes.",
   ],
   [BUDDY_STATES.CURIOUS]: [
     "Hello? Looking around until you are back.",
-    "Standing by—where did my co-pilot go?",
-    "Paused and keeping watch quietly.",
-    "Sensors waiting whenever you want to resume.",
+    "Paused and keeping watch right here for you.",
+    "Waiting gently—step into frame when you're ready.",
+    "Sensors resting until we start moving again.",
   ],
 };
 
@@ -198,6 +198,13 @@ export class BuddySpeechController {
       this.lastSpokenMs = nowMs;
     }
 
+    return `"${this.currentLineRaw}"`;
+  }
+
+  announce(rawLine, mood = this.currentMood || BUDDY_STATES.CURIOUS, nowMs = Date.now()) {
+    this.currentMood = mood;
+    this.currentLineRaw = rawLine;
+    this.lastSpokenMs = nowMs;
     return `"${this.currentLineRaw}"`;
   }
 

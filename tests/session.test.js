@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  MISSION_GOALS,
+  MissionGoalTracker,
   SessionHistoryStore,
   SessionStatsTracker,
   SettingsStore,
@@ -241,4 +243,29 @@ test("BuddySpeechController has >= 4 quoted lines per mood, >= 3s spacing, and n
   const fourth = speech.update(BUDDY_STATES.HAPPY, { nowMs: 10000 });
   assert.notEqual(fourth, first);
   assert.notEqual(fourth, third);
+});
+
+test("MissionGoalTracker tracks upright + drink goal and detects victory for Demo and Work modes", () => {
+  const goal = new MissionGoalTracker("work");
+  goal.start("work");
+  assert.equal(goal.getSnapshot().uprightTargetMs, MISSION_GOALS.work.uprightTargetMs);
+  assert.match(goal.getSnapshot().label, /3 minutes and drink once/);
+
+  // Upright 180s alone is not victory until drink >= 1
+  let g = goal.update({ uprightMs: 180000, drinks: 0 });
+  assert.equal(g.uprightDone, true);
+  assert.equal(g.drinksDone, false);
+  assert.equal(g.achieved, false);
+  assert.equal(g.justAchieved, false);
+
+  // Drink once -> triggers victory exactly once
+  g = goal.update({ uprightMs: 180000, drinks: 1 });
+  assert.equal(g.achieved, true);
+  assert.equal(g.justAchieved, true);
+  assert.equal(g.progressPct, 100);
+
+  // Subsequent ticks do not re-trigger justAchieved
+  g = goal.update({ uprightMs: 190000, drinks: 2 });
+  assert.equal(g.achieved, true);
+  assert.equal(g.justAchieved, false);
 });

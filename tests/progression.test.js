@@ -123,3 +123,28 @@ test("drink awards +20 XP, eye warning clear awards +5 XP once per 5 min, levels
   assert.equal(reloaded.getSnapshot().totalXp, 70);
   assert.equal(reloaded.getSnapshot().level, 2);
 });
+
+test("Demo mode gives 10x XP clearly tagged while Work mode gives 1x XP", () => {
+  const demoProg = new ProgressionTracker(makeMemoryStorage(), "demo");
+  demoProg.startMission({ mode: "demo" });
+  assert.equal(demoProg.getSnapshot().xpMultiplier, 10);
+
+  // 10s upright in Demo = +10 XP
+  let res;
+  for (let i = 1; i <= 100; i++) {
+    res = demoProg.update({ dtMs: 100, postureState: "GOOD", nowMs: i * 100 });
+  }
+  assert.equal(res.totalXp, 10);
+  assert.equal(res.xpEvents[0].multiplier, 10);
+
+  // Drink in Demo = +200 XP -> jumps cleanly to Lv 3 (>= 150 XP)
+  res = demoProg.update({ dtMs: 100, drinkTriggered: true, nowMs: 12000 });
+  assert.equal(res.totalXp, 210);
+  assert.equal(res.level, 3);
+  assert.equal(res.xpEvents[0].amount, 200);
+
+  // Eye clear in Demo = +50 XP
+  demoProg.update({ dtMs: 100, eyeWarn: true, nowMs: 15000 });
+  res = demoProg.update({ dtMs: 100, eyeWarn: false, nowMs: 16000 });
+  assert.equal(res.totalXp, 260);
+});
