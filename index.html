@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Upright — Mech Posture Cockpit</title>
+  </head>
+  <body>
+    <main class="cockpit">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 class="brand">UPRIGHT</h1>
+          <span class="unit-tag">MK-IV COCKPIT</span>
+          <span id="status-badge" class="status-badge status-neutral">
+            Standby
+          </span>
+        </div>
+
+        <div class="topbar-actions">
+          <span class="debug-hint">Press <kbd>D</kbd> Debug</span>
+          <button id="mute-btn" class="ctrl-btn" type="button">
+            Audio: On
+          </button>
+          <button id="restart-btn" class="ctrl-btn" type="button" disabled>
+            Restart
+          </button>
+        </div>
+      </header>
+
+      <section class="hud" aria-label="Cockpit telemetry">
+        <div class="hud-card">
+          <div class="hud-label-row">
+            <span class="hud-label">Shield</span>
+            <span id="shield-value" class="hud-value">100</span>
+          </div>
+          <div class="bar-track">
+            <div
+              id="shield-bar"
+              class="bar-fill bar-shield"
+              style="width: 100%"
+            ></div>
+          </div>
+        </div>
+
+        <div class="hud-card">
+          <div class="hud-label-row">
+            <span class="hud-label">Hull</span>
+            <span id="hull-value" class="hud-value">100</span>
+          </div>
+          <div class="bar-track">
+            <div
+              id="hull-bar"
+              class="bar-fill bar-hull"
+              style="width: 100%"
+            ></div>
+          </div>
+        </div>
+
+        <div class="hud-card hud-stat">
+          <span class="hud-label">Streak (Drinks)</span>
+          <div class="streak-row">
+            <span id="streak-value" class="hud-big">0</span>
+            <span id="best-streak-value" class="hud-sub">Best: 0</span>
+          </div>
+        </div>
+
+        <div class="hud-card hud-stat">
+          <span class="hud-label">Status</span>
+          <span id="hud-status-value" class="hud-status-text">
+            Standby (Uncalibrated)
+          </span>
+        </div>
+      </section>
+
+      <section class="viewport-wrap" aria-live="polite">
+        <div id="stage" class="stage hidden">
+          <video id="webcam" class="webcam" autoplay playsinline muted></video>
+          <canvas id="overlay" class="overlay"></canvas>
+
+          <div class="cockpit-reticle" aria-hidden="true"></div>
+          <div id="glitch-overlay" class="glitch-overlay hidden" aria-hidden="true"></div>
+
+          <div id="no-signal-pill" class="hud-pill no-signal-pill hidden">
+            NO SIGNAL
+          </div>
+          <div
+            id="eye-warning-pill"
+            class="hud-pill eye-warning-pill hidden"
+            role="status"
+          >
+            Rest your eyes
+          </div>
+
+          <div id="start-overlay" class="modal-overlay hidden">
+            <div class="start-card">
+              <div class="start-header">PRE-FLIGHT CHECKLIST</div>
+              <ol class="step-list">
+                <li id="step-1" class="step-item step-done">
+                  <span class="step-num">1</span>
+                  <div>
+                    <div class="step-title">Sensors & Camera Ready</div>
+                    <div class="step-desc">Pose, face, and drink detectors online</div>
+                  </div>
+                </li>
+                <li id="step-2" class="step-item step-active">
+                  <span class="step-num">2</span>
+                  <div>
+                    <div class="step-title">Calibrate Upright Baseline (3s)</div>
+                    <div class="step-desc">
+                      Sit upright facing forward with level shoulders (|T| &lt; 5°)
+                    </div>
+                  </div>
+                </li>
+                <li id="step-3" class="step-item">
+                  <span class="step-num">3</span>
+                  <div>
+                    <div class="step-title">Hold Upright &amp; Hydrate</div>
+                    <div class="step-desc">
+                      Slouching drains Shield then Hull; drinking refills Shield (+1 streak)
+                    </div>
+                  </div>
+                </li>
+              </ol>
+
+              <p id="calib-feedback" class="calib-feedback hidden" role="status"></p>
+
+              <button id="calibrate-btn" class="primary-btn" type="button">
+                Calibrate &amp; Enable Audio (3s)
+              </button>
+            </div>
+          </div>
+
+          <div id="mission-failed-overlay" class="modal-overlay hidden" role="alert">
+            <div class="fail-card">
+              <div class="fail-tag">HULL BREACHED</div>
+              <h2 class="fail-title">Mission Failed</h2>
+              <p id="fail-summary" class="fail-summary">
+                Drinks this game: 0 • Best streak: 0
+              </p>
+              <button id="fail-restart-btn" class="primary-btn" type="button">
+                Restart Mission
+              </button>
+            </div>
+          </div>
+
+          <aside
+            id="debug-panel"
+            class="debug-panel hidden"
+            aria-label="Cockpit debug panel"
+          >
+            <div class="debug-header">
+              <span>TELEMETRY DEBUG</span>
+              <span id="dbg-state" class="debug-tag">UNCALIBRATED</span>
+            </div>
+            <div id="dbg-content" class="debug-content"></div>
+          </aside>
+        </div>
+
+        <div id="loading-screen" class="state-card">
+          <div class="spinner" aria-hidden="true"></div>
+          <h2 class="state-title">Booting Cockpit Systems</h2>
+          <p id="loading-message" class="state-message">
+            Loading MediaPipe WASM and vision models…
+          </p>
+        </div>
+
+        <div id="camera-denied-screen" class="state-card hidden" role="alert">
+          <div class="error-icon" aria-hidden="true">!</div>
+          <h2 class="state-title">Camera Permission Denied</h2>
+          <p class="state-message">
+            Upright needs webcam access to track posture locally in your browser.
+            Allow camera access in your browser settings and try again.
+          </p>
+          <button id="denied-retry-btn" class="primary-btn" type="button">
+            Try Again
+          </button>
+        </div>
+
+        <div id="no-camera-screen" class="state-card hidden" role="alert">
+          <div class="error-icon" aria-hidden="true">!</div>
+          <h2 id="no-camera-title" class="state-title">No Camera Found</h2>
+          <p id="no-camera-message" class="state-message">
+            No webcam was detected on this device. Connect or enable a camera
+            and try again.
+          </p>
+          <button id="nocam-retry-btn" class="primary-btn" type="button">
+            Try Again
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
