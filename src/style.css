@@ -994,14 +994,112 @@ summary:focus-visible {
 }
 
 .buddy-speech {
+  position: relative;
   margin: 0;
   padding: 10px 14px;
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--surface-alt);
   border: 1px solid var(--border);
   font-size: 14px;
   font-weight: 600;
   text-align: center;
+  width: 100%;
+}
+
+.buddy-bubble-top::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  width: 12px;
+  height: 12px;
+  background: var(--surface-alt);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.buddy-3d-stage {
+  position: relative;
+}
+
+.bot-3d-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.fallback-bot {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  background: radial-gradient(circle at 50% 35%, #162238, #0b1322 72%);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 16px;
+}
+
+.fallback-antenna {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.fallback-visor {
+  width: 140px;
+  height: 82px;
+  border-radius: 18px;
+  background: #070b12;
+  border: 2px solid #2b3f5e;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  font-family: ui-monospace, monospace;
+}
+
+.fallback-bot.is-warn .fallback-visor,
+.fallback-bot.is-warn .fallback-antenna {
+  color: var(--warn);
+}
+
+.fallback-bot.is-bad .fallback-visor,
+.fallback-bot.is-bad .fallback-antenna {
+  color: var(--danger);
+}
+
+.fallback-bot.is-off .fallback-visor {
+  color: #475569;
+}
+
+.fallback-eyes {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.fallback-mouth {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.fallback-meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.xp-float-item.is-loss {
+  color: #fecaca;
+  border-color: var(--danger);
+  background: rgba(69, 10, 10, 0.92);
+}
+
+.xp-float-item.is-gain {
+  color: #e0f2fe;
+  border-color: var(--accent);
 }
 
 .floating-xp-layer {

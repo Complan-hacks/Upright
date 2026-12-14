@@ -1,74 +1,131 @@
 export const BUDDY_STATES = {
   HAPPY: "happy",
   WORRIED: "worried",
-  HURT: "hurt",
-  DRINKING: "drinking",
-  SLEEPY: "sleepy",
-  IDLE: "idle",
+  SAD: "sad",
+  DIZZY: "dizzy",
   POWERED_DOWN: "powered_down",
+  NERVOUS: "nervous",
+  DRINKING: "drinking",
+  LEVEL_UP: "level_up",
+  SLEEPY: "sleepy",
+  CURIOUS: "curious",
 };
 
 export const BUDDY_CONDITION_LABELS = {
-  [BUDDY_STATES.HAPPY]: "Optimal (Happy)",
-  [BUDDY_STATES.WORRIED]: "Caution (Worried)",
-  [BUDDY_STATES.HURT]: "Damaged (Hurt)",
-  [BUDDY_STATES.DRINKING]: "Refueling (Coolant Flush)",
-  [BUDDY_STATES.SLEEPY]: "Fatigued (Rest Eyes)",
-  [BUDDY_STATES.IDLE]: "Standby (Idle)",
-  [BUDDY_STATES.POWERED_DOWN]: "Offline (Powered Down)",
+  [BUDDY_STATES.HAPPY]: "Happy",
+  [BUDDY_STATES.WORRIED]: "Worried",
+  [BUDDY_STATES.SAD]: "Sad",
+  [BUDDY_STATES.DIZZY]: "Dizzy",
+  [BUDDY_STATES.POWERED_DOWN]: "Powered Down",
+  [BUDDY_STATES.NERVOUS]: "Nervous",
+  [BUDDY_STATES.DRINKING]: "Hydrated",
+  [BUDDY_STATES.LEVEL_UP]: "Leveled Up",
+  [BUDDY_STATES.SLEEPY]: "Sleepy",
+  [BUDDY_STATES.CURIOUS]: "Curious",
 };
 
-const SPEECH_LINES = {
+export const SPEECH_MIN_INTERVAL_MS = 3000;
+export const SPEECH_LOSS_STEP = 10;
+
+export const MOOD_SPEECH_LINES = {
   [BUDDY_STATES.HAPPY]: [
-    "Spine aligned. Thrusters nominal.",
-    "Posture locked in green.",
-    "Steady hull. Keep it up, pilot.",
+    "Spine aligned and feeling bright!",
+    "Steady posture keeps my core glowing.",
+    "You are making this look easy, friend.",
+    "All systems cozy and right on track.",
   ],
   [BUDDY_STATES.WORRIED]: [
-    "Alignment slipping. Straighten up.",
-    "Warning: slouch detected ahead.",
-    "Lift your chest before impact.",
+    "My armour took a few scuffs there.",
+    "I'm getting a little uneasy—sit tall when you can.",
+    "We can steady this together, deep breath.",
+    "Easy now, lift those shoulders gently.",
   ],
-  [BUDDY_STATES.HURT]: [
-    "Hull taking posture damage!",
-    "Armor cracking! Sit tall now!",
-    "Sparks flying! Realign spine!",
+  [BUDDY_STATES.SAD]: [
+    "Hull is hurting a bit—could use an upright stretch.",
+    "I feel a little droopy down here.",
+    "Please sit tall so I can patch back up.",
+    "Rough patch, but we can bounce right back.",
   ],
-  [BUDDY_STATES.DRINKING]: [
-    "Coolant Flush! Shields restored!",
-    "Hydration intake complete.",
-    "Shields back to 100%!",
-  ],
-  [BUDDY_STATES.SLEEPY]: [
-    "Optics dry. Blink or look away.",
-    "Rest your eyes for a moment.",
-    "Blink check low. Refresh vision.",
-  ],
-  [BUDDY_STATES.IDLE]: [
-    "Sensors on standby.",
-    "Awaiting pilot in frame.",
-    "Hold steady when ready.",
+  [BUDDY_STATES.DIZZY]: [
+    "Whoa, everything is spinning a little!",
+    "Ouch! My armour! Hold steady for me!",
+    "Sparks flying—just sit upright to calm my circuits.",
+    "Hang in there with me, hull is super low!",
   ],
   [BUDDY_STATES.POWERED_DOWN]: [
-    "Core offline. Hull breached.",
-    "Zero hull remaining. Reboot needed.",
-    "Powering down. Rest and reset.",
+    "Powering down to rest. You gave it a good run.",
+    "Core offline. Grab some water and stretch out.",
+    "Zero hull left—let's recharge before next round.",
+    "Taking a quiet nap. Ready whenever you are.",
+  ],
+  [BUDDY_STATES.NERVOUS]: [
+    "Uh oh, spine is tipping—straighten up!",
+    "Careful! Feel that lean starting?",
+    "Quick check: stack your ears above shoulders!",
+    "Nervous beep—ease back upright before drain starts!",
+  ],
+  [BUDDY_STATES.DRINKING]: [
+    "Ahh, that's refreshing!",
+    "Coolant Flush! Shields feel brand new!",
+    "Hydration boost tastes amazing—thank you!",
+    "Gulp, spin, and back to full armour!",
+  ],
+  [BUDDY_STATES.LEVEL_UP]: [
+    "Starlight upgrade! Check out the new gear!",
+    "Level up! We make a great team!",
+    "Woohoo! Growing stronger one habit at a time!",
+    "New part locked in—look at that shine!",
+  ],
+  [BUDDY_STATES.SLEEPY]: [
+    "Yawn… optics feel dry, blink a few times.",
+    "Let's rest those eyes away from the screen.",
+    "Soft blink break? My visor is getting sleepy too.",
+    "Take a gentle gaze across the room for a second.",
+  ],
+  [BUDDY_STATES.CURIOUS]: [
+    "Hello? Looking around until you are back.",
+    "Standing by—where did my co-pilot go?",
+    "Paused and keeping watch quietly.",
+    "Sensors waiting whenever you want to resume.",
   ],
 };
+
+export function resolveHealthMood(hull = 100) {
+  const h = Number(hull);
+  if (!Number.isFinite(h) || h <= 0) {
+    return BUDDY_STATES.POWERED_DOWN;
+  }
+  if (h < 20) {
+    return BUDDY_STATES.DIZZY;
+  }
+  if (h < 50) {
+    return BUDDY_STATES.SAD;
+  }
+  if (h < 80) {
+    return BUDDY_STATES.WORRIED;
+  }
+  return BUDDY_STATES.HAPPY;
+}
 
 export function resolveBuddyState({
   postureSnapshot = null,
   drinkFlushActive = false,
+  levelUpActive = false,
   blinkWarn = false,
   eyeRemindersEnabled = true,
   manualPaused = false,
 } = {}) {
   if (!postureSnapshot) {
-    return BUDDY_STATES.IDLE;
+    return BUDDY_STATES.CURIOUS;
   }
 
-  if (postureSnapshot.state === "MISSION_FAILED") {
+  if (postureSnapshot.state === "MISSION_FAILED" || postureSnapshot.hull <= 0) {
     return BUDDY_STATES.POWERED_DOWN;
+  }
+
+  // Event moods briefly override the health mood, then return.
+  if (levelUpActive) {
+    return BUDDY_STATES.LEVEL_UP;
   }
 
   if (drinkFlushActive || postureSnapshot.pauseReason === "Drinking") {
@@ -83,220 +140,172 @@ export function resolveBuddyState({
     postureSnapshot.damagePaused ||
     postureSnapshot.lookingAway
   ) {
-    return BUDDY_STATES.IDLE;
-  }
-
-  if (postureSnapshot.state === "BAD") {
-    return BUDDY_STATES.HURT;
+    return BUDDY_STATES.CURIOUS;
   }
 
   if (postureSnapshot.straightenUp) {
-    return BUDDY_STATES.WORRIED;
+    return BUDDY_STATES.NERVOUS;
   }
 
-  if (blinkWarn && eyeRemindersEnabled) {
+  if (blinkWarn && eyeRemindersEnabled && postureSnapshot.state === "GOOD") {
     return BUDDY_STATES.SLEEPY;
   }
 
-  return BUDDY_STATES.HAPPY;
+  return resolveHealthMood(postureSnapshot.hull);
 }
 
 export class BuddySpeechController {
   constructor() {
-    this.currentState = null;
-    this.currentLine = SPEECH_LINES[BUDDY_STATES.IDLE][0];
-    this.lastChangeMs = -Infinity;
-    this.stateCursor = new Map();
+    this.currentMood = null;
+    this.currentLineRaw = MOOD_SPEECH_LINES[BUDDY_STATES.CURIOUS][0];
+    this.lastSpokenMs = -Infinity;
+    this.moodCursors = new Map();
   }
 
   reset() {
-    this.currentState = null;
-    this.currentLine = SPEECH_LINES[BUDDY_STATES.IDLE][0];
-    this.lastChangeMs = -Infinity;
+    this.currentMood = null;
+    this.currentLineRaw = MOOD_SPEECH_LINES[BUDDY_STATES.CURIOUS][0];
+    this.lastSpokenMs = -Infinity;
   }
 
-  getLine(state, nowMs = Date.now(), { minHoldMs = 2200 } = {}) {
-    const validState = SPEECH_LINES[state] ? state : BUDDY_STATES.IDLE;
-    if (this.currentState === validState) {
-      return this.currentLine;
+  #pickLineForMood(mood) {
+    const pool = MOOD_SPEECH_LINES[mood] || MOOD_SPEECH_LINES[BUDDY_STATES.CURIOUS];
+    let idx = this.moodCursors.get(mood) || 0;
+    let candidate = pool[idx % pool.length];
+    if (candidate === this.currentLineRaw && pool.length > 1) {
+      idx += 1;
+      candidate = pool[idx % pool.length];
+    }
+    this.moodCursors.set(mood, (idx + 1) % pool.length);
+    return candidate;
+  }
+
+  update(mood, { nowMs = 0, damageMilestoneCrossed = false } = {}) {
+    const validMood = MOOD_SPEECH_LINES[mood] ? mood : BUDDY_STATES.CURIOUS;
+    const moodChanged = this.currentMood !== validMood;
+    const cooldownElapsed = nowMs - this.lastSpokenMs >= SPEECH_MIN_INTERVAL_MS;
+
+    if (this.currentMood === null) {
+      this.currentMood = validMood;
+      this.currentLineRaw = this.#pickLineForMood(validMood);
+      this.lastSpokenMs = nowMs;
+      return `"${this.currentLineRaw}"`;
     }
 
-    // Wait briefly between minor non-critical state flaps so speech does not flicker constantly.
-    const urgent =
-      validState === BUDDY_STATES.HURT ||
-      validState === BUDDY_STATES.DRINKING ||
-      validState === BUDDY_STATES.POWERED_DOWN;
-    if (
-      !urgent &&
-      this.currentState !== null &&
-      nowMs - this.lastChangeMs < minHoldMs
-    ) {
-      return this.currentLine;
+    if ((moodChanged || damageMilestoneCrossed) && cooldownElapsed) {
+      this.currentMood = validMood;
+      this.currentLineRaw = this.#pickLineForMood(validMood);
+      this.lastSpokenMs = nowMs;
     }
 
-    const pool = SPEECH_LINES[validState];
-    const idx = this.stateCursor.get(validState) || 0;
-    this.stateCursor.set(validState, (idx + 1) % pool.length);
-    this.currentState = validState;
-    this.currentLine = pool[idx];
-    this.lastChangeMs = nowMs;
-    return this.currentLine;
+    return `"${this.currentLineRaw}"`;
+  }
+
+  // Backwards-compatible alias
+  getLine(mood, nowMs = Date.now(), opts = {}) {
+    return this.update(mood, { nowMs, ...opts });
   }
 }
 
-export function renderMechBuddySvg({
+export class BotReactionTracker {
+  constructor() {
+    this.reset();
+  }
+
+  reset(initialShield = 100, initialHull = 100) {
+    this.lastShieldInt = Math.floor(Math.max(0, Number(initialShield) || 0));
+    this.lastHullInt = Math.floor(Math.max(0, Number(initialHull) || 0));
+    this.totalPointsLost = 0;
+    this.lastDamageBucket = 0;
+  }
+
+  update({ shield = 100, hull = 100 } = {}) {
+    const shieldInt = Math.floor(Math.max(0, Number(shield) || 0));
+    const hullInt = Math.floor(Math.max(0, Number(hull) || 0));
+
+    const shieldDelta = shieldInt - this.lastShieldInt;
+    const hullDelta = hullInt - this.lastHullInt;
+    this.lastShieldInt = shieldInt;
+    this.lastHullInt = hullInt;
+
+    const totalDelta = shieldDelta + hullDelta;
+    let flinch = false;
+    let pointsLostThisTick = 0;
+    let pointsGainedThisTick = 0;
+
+    if (shieldDelta < 0) pointsLostThisTick += Math.abs(shieldDelta);
+    if (hullDelta < 0) pointsLostThisTick += Math.abs(hullDelta);
+    if (shieldDelta > 0) pointsGainedThisTick += shieldDelta;
+    if (hullDelta > 0) pointsGainedThisTick += hullDelta;
+
+    if (pointsLostThisTick > 0) {
+      flinch = true;
+      this.totalPointsLost += pointsLostThisTick;
+    }
+
+    const nextBucket = Math.floor(this.totalPointsLost / SPEECH_LOSS_STEP);
+    const damageMilestoneCrossed = nextBucket > this.lastDamageBucket;
+    if (damageMilestoneCrossed) {
+      this.lastDamageBucket = nextBucket;
+    }
+
+    const reactions = [];
+    if (pointsLostThisTick > 0) {
+      reactions.push({
+        kind: "loss",
+        amount: -pointsLostThisTick,
+        label: `-${pointsLostThisTick}`,
+      });
+    }
+    if (pointsGainedThisTick > 0) {
+      reactions.push({
+        kind: "gain",
+        amount: pointsGainedThisTick,
+        label: `+${pointsGainedThisTick}`,
+      });
+    }
+
+    return {
+      flinch,
+      totalDelta,
+      pointsLostThisTick,
+      pointsGainedThisTick,
+      totalPointsLost: this.totalPointsLost,
+      damageMilestoneCrossed,
+      reactions,
+    };
+  }
+}
+
+export function renderFallbackBotMarkup({
   state = BUDDY_STATES.HAPPY,
   level = 1,
   shield = 100,
   hull = 100,
-  compact = false,
 } = {}) {
   const safeLevel = Math.max(1, Math.min(5, Math.round(level || 1)));
-  const safeShield = Math.max(0, Math.min(100, Number(shield) || 0));
-  const safeHull = Math.max(0, Math.min(100, Number(hull) || 0));
-
-  const ringRadius = 114;
-  const ringCircumference = 2 * Math.PI * ringRadius;
-  const shieldArc = (safeShield / 100) * ringCircumference;
-  const coreOpacity = 0.25 + (safeHull / 100) * 0.75;
-  const hullWidth = Math.max(0, Math.min(48, (safeHull / 100) * 48));
+  const faceGlyphs = {
+    [BUDDY_STATES.HAPPY]: { eyes: "●   ●", mouth: "╰───╯", cls: "is-good" },
+    [BUDDY_STATES.WORRIED]: { eyes: "•   •", mouth: "﹏﹏", cls: "is-warn" },
+    [BUDDY_STATES.SAD]: { eyes: "╥   ╥", mouth: "╭───╮", cls: "is-warn" },
+    [BUDDY_STATES.DIZZY]: { eyes: "@   @", mouth: "〰", cls: "is-bad" },
+    [BUDDY_STATES.POWERED_DOWN]: { eyes: "×   ×", mouth: "───", cls: "is-off" },
+    [BUDDY_STATES.NERVOUS]: { eyes: "◉   ◉", mouth: "﹏", cls: "is-warn" },
+    [BUDDY_STATES.DRINKING]: { eyes: "◠   ◠", mouth: "○", cls: "is-good" },
+    [BUDDY_STATES.LEVEL_UP]: { eyes: "★   ★", mouth: "╰━━╯", cls: "is-good" },
+    [BUDDY_STATES.SLEEPY]: { eyes: "—   —", mouth: "o", cls: "is-warn" },
+    [BUDDY_STATES.CURIOUS]: { eyes: "○   ●", mouth: "─", cls: "is-neutral" },
+  };
+  const cfg = faceGlyphs[state] || faceGlyphs[BUDDY_STATES.CURIOUS];
 
   return `
-    <svg
-      class="mech-svg mech-${state}${compact ? " is-compact" : ""}"
-      viewBox="0 0 260 260"
-      role="img"
-      aria-label="Mech buddy in ${state} condition at level ${safeLevel}"
-    >
-      <defs>
-        <linearGradient id="mechMetal" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#223047" />
-          <stop offset="100%" stop-color="#111926" />
-        </linearGradient>
-        <linearGradient id="mechArmor" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#2b3d59" />
-          <stop offset="100%" stop-color="#182334" />
-        </linearGradient>
-      </defs>
-
-      <!-- Shield Ring (Armour = Shield) -->
-      <circle
-        class="mech-shield-track"
-        cx="130"
-        cy="132"
-        r="${ringRadius}"
-        fill="none"
-        stroke="rgba(56, 189, 248, 0.12)"
-        stroke-width="6"
-      />
-      <circle
-        class="mech-shield-arc"
-        cx="130"
-        cy="132"
-        r="${ringRadius}"
-        fill="none"
-        stroke-width="6"
-        stroke-linecap="round"
-        stroke-dasharray="${shieldArc.toFixed(1)} ${ringCircumference.toFixed(1)}"
-        transform="rotate(-90 130 132)"
-      />
-
-      <!-- Coolant Power-Up Aura (Drinking) -->
-      <g class="mech-coolant-aura" aria-hidden="true">
-        <circle cx="130" cy="134" r="90" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="10 8" />
-        <path d="M52 170 L66 146 L76 164 M208 170 L194 146 L184 164" fill="none" stroke="#38bdf8" stroke-width="3" stroke-linecap="round" />
-      </g>
-
-      <!-- Main Chassis Group -->
-      <g class="mech-body-group">
-        <!-- Level 5: Aegis Halo Wings -->
-        ${
-          safeLevel >= 5
-            ? `<g class="mech-part-wings" data-part="Aegis Halo Wings">
-                <polygon points="74,98 28,68 42,118 76,124" fill="url(#mechArmor)" stroke="#38bdf8" stroke-width="2" />
-                <polygon points="186,98 232,68 218,118 184,124" fill="url(#mechArmor)" stroke="#38bdf8" stroke-width="2" />
-                <line x1="36" y1="84" x2="68" y2="108" stroke="#38bdf8" stroke-width="2" />
-                <line x1="224" y1="84" x2="192" y2="108" stroke="#38bdf8" stroke-width="2" />
-              </g>`
-            : ""
-        }
-
-        <!-- Level 3: Dorsal Cooling Reactor Pods -->
-        ${
-          safeLevel >= 3
-            ? `<g class="mech-part-reactor" data-part="Cooling Reactor">
-                <rect x="74" y="92" width="16" height="44" rx="4" fill="#172334" stroke="#475569" stroke-width="2" />
-                <rect x="170" y="92" width="16" height="44" rx="4" fill="#172334" stroke="#475569" stroke-width="2" />
-                <line x1="77" y1="104" x2="87" y2="104" stroke="#38bdf8" stroke-width="2" />
-                <line x1="77" y1="114" x2="87" y2="114" stroke="#38bdf8" stroke-width="2" />
-                <line x1="173" y1="104" x2="183" y2="104" stroke="#38bdf8" stroke-width="2" />
-                <line x1="173" y1="114" x2="183" y2="114" stroke="#38bdf8" stroke-width="2" />
-              </g>`
-            : ""
-        }
-
-        <!-- Lower Waist & Thruster Base -->
-        <polygon points="104,174 156,174 148,198 112,198" fill="#162030" stroke="#334155" stroke-width="2" />
-        <rect class="mech-thruster" x="114" y="198" width="12" height="10" rx="2" fill="#38bdf8" />
-        <rect class="mech-thruster" x="134" y="198" width="12" height="10" rx="2" fill="#38bdf8" />
-
-        <!-- Level 1: Core Torso Chassis -->
-        <polygon points="86,104 174,104 162,174 98,174" fill="url(#mechMetal)" stroke="#475569" stroke-width="2.5" />
-        <rect x="98" y="114" width="64" height="46" rx="8" fill="#0d1522" stroke="#2c3e58" stroke-width="1.5" />
-
-        <!-- Chest Core Reactor (Health = Hull) -->
-        <circle class="mech-core" cx="130" cy="134" r="14" opacity="${coreOpacity.toFixed(2)}" />
-        <rect x="106" y="153" width="48" height="5" rx="2.5" fill="#1e293b" />
-        <rect class="mech-hull-strip" x="106" y="153" width="${hullWidth.toFixed(1)}" height="5" rx="2.5" />
-
-        <!-- Arms -->
-        <rect x="70" y="122" width="16" height="44" rx="6" fill="url(#mechArmor)" stroke="#3b4d68" stroke-width="2" />
-        <rect x="174" y="122" width="16" height="44" rx="6" fill="url(#mechArmor)" stroke="#3b4d68" stroke-width="2" />
-
-        <!-- Level 2: Shoulder Pauldrons -->
-        ${
-          safeLevel >= 2
-            ? `<g class="mech-part-pauldrons" data-part="Shoulder Pauldrons">
-                <polygon points="56,120 90,100 94,128 60,134" fill="url(#mechArmor)" stroke="#64748b" stroke-width="2" />
-                <polygon points="204,120 170,100 166,128 200,134" fill="url(#mechArmor)" stroke="#64748b" stroke-width="2" />
-              </g>`
-            : `<g>
-                <circle cx="78" cy="118" r="10" fill="#1e2b3e" stroke="#475569" stroke-width="2" />
-                <circle cx="182" cy="118" r="10" fill="#1e2b3e" stroke="#475569" stroke-width="2" />
-              </g>`
-        }
-
-        <!-- Head Unit -->
-        <g class="mech-head-group">
-          <rect x="100" y="54" width="60" height="44" rx="12" fill="url(#mechArmor)" stroke="#475569" stroke-width="2.5" />
-          <rect x="108" y="64" width="44" height="20" rx="6" fill="#09101a" stroke="#1e293b" stroke-width="1.5" />
-
-          <!-- Visor Eyes (state dependent via CSS) -->
-          <rect class="mech-eye mech-eye-left" x="115" y="69" width="11" height="10" rx="3" />
-          <rect class="mech-eye mech-eye-right" x="134" y="69" width="11" height="10" rx="3" />
-          <!-- Sleepy eyelids -->
-          <rect class="mech-eyelid" x="114" y="68" width="13" height="6" rx="2" fill="#09101a" />
-          <rect class="mech-eyelid" x="133" y="68" width="13" height="6" rx="2" fill="#09101a" />
-
-          <!-- Level 4: Targeting Visor & Antenna Array -->
-          ${
-            safeLevel >= 4
-              ? `<g class="mech-part-visor" data-part="Targeting Visor">
-                  <rect x="156" y="42" width="4" height="22" rx="2" fill="#38bdf8" />
-                  <circle cx="158" cy="40" r="4" fill="#38bdf8" />
-                  <path d="M104 60 L156 60" stroke="#38bdf8" stroke-width="2" stroke-dasharray="4 3" />
-                </g>`
-              : `<rect x="128" y="46" width="4" height="10" rx="2" fill="#475569" />`
-          }
-        </g>
-
-        <!-- Hurt Electric Sparks -->
-        <g class="mech-sparks" aria-hidden="true">
-          <polyline points="68,84 80,74 74,64 90,56" fill="none" stroke="#ef4444" stroke-width="2.5" stroke-linecap="round" />
-          <polyline points="192,150 180,142 186,132 172,124" fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linecap="round" />
-          <polyline points="194,76 178,66 184,56" fill="none" stroke="#ef4444" stroke-width="2.5" stroke-linecap="round" />
-        </g>
-      </g>
-    </svg>
+    <div class="fallback-bot ${cfg.cls}" role="img" aria-label="Fallback mech face (${state}, level ${safeLevel})">
+      <div class="fallback-antenna"></div>
+      <div class="fallback-visor">
+        <div class="fallback-eyes">${cfg.eyes}</div>
+        <div class="fallback-mouth">${cfg.mouth}</div>
+      </div>
+      <div class="fallback-meta">LV ${safeLevel} • S ${Math.round(shield)} • H ${Math.round(hull)}</div>
+    </div>
   `;
 }

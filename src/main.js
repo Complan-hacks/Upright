@@ -31,10 +31,12 @@ import {
 import {
   BUDDY_CONDITION_LABELS,
   BUDDY_STATES,
+  BotReactionTracker,
   BuddySpeechController,
-  renderMechBuddySvg,
   resolveBuddyState,
+  resolveHealthMood,
 } from "./buddy.js";
+import { Bot3DController } from "./buddy-3d.js";
 
 const WASM_BASE_PATH = "./wasm";
 const POSE_MODEL_PATH = "./models/pose_landmarker_lite.task";
@@ -176,6 +178,8 @@ const historyStore = new SessionHistoryStore();
 const progression = new ProgressionTracker();
 const sessionStats = new SessionStatsTracker();
 const buddySpeech = new BuddySpeechController();
+const reactionTracker = new BotReactionTracker();
+const bot3d = new Bot3DController();
 
 const initialSettings = settingsStore.get();
 const postureTracker = new PostureTracker(undefined, initialSettings.mode);
@@ -197,7 +201,10 @@ let lastVideoTime = -1;
 let lastTimestampMs = 0;
 let lastObjectDetectMs = null;
 let coolantFlushUntilMs = 0;
+let levelUpUntilMs = 0;
 let levelUpBannerUntilMs = 0;
+let damageSpeechPending = false;
+let activeFloaters = [];
 let replayActive = false;
 let manualPaused = false;
 let hiddenPausedNotice = false;
@@ -216,16 +223,17 @@ lumaCanvas.width = 64;
 lumaCanvas.height = 36;
 const lumaCtx = lumaCanvas.getContext("2d", { willReadFrequently: true });
 
-let lastRenderedBuddyKey = "";
 let heroDemoTimerId = null;
 let heroDemoIndex = 0;
 
 const HERO_DEMO_SEQUENCE = [
-  { state: BUDDY_STATES.HAPPY, label: "UPRIGHT", cls: "status-good", line: "Spine aligned. Repairing Hull & earning +1 XP." },
-  { state: BUDDY_STATES.WORRIED, label: "STRAIGHTEN UP", cls: "status-warn", line: "Slouch warning. Ease shoulders upright." },
-  { state: BUDDY_STATES.HURT, label: "BAD POSTURE", cls: "status-bad", line: "Sparks flying! Shield absorbing posture drain." },
-  { state: BUDDY_STATES.DRINKING, label: "COOLANT FLUSH", cls: "status-good", line: "Hydration detected! Shield refilled & +20 XP." },
-  { state: BUDDY_STATES.SLEEPY, label: "REST EYES", cls: "status-warn", line: "Low blink count. Take a quick look away." },
+  { state: BUDDY_STATES.HAPPY, label: "UPRIGHT", cls: "status-good", hull: 100, line: '"Spine aligned and feeling bright!"' },
+  { state: BUDDY_STATES.NERVOUS, label: "STRAIGHTEN UP", cls: "status-warn", hull: 92, line: '"Uh oh, spine is tipping—straighten up!"' },
+  { state: BUDDY_STATES.WORRIED, label: "HULL 70", cls: "status-warn", hull: 70, line: '"My armour took a few scuffs there."' },
+  { state: BUDDY_STATES.DIZZY, label: "HULL 15", cls: "status-bad", hull: 15, line: '"Whoa, everything is spinning a little!"' },
+  { state: BUDDY_STATES.DRINKING, label: "COOLANT FLUSH", cls: "status-good", hull: 95, line: '"Ahh, that\'s refreshing!"' },
+  { state: BUDDY_STATES.SLEEPY, label: "REST EYES", cls: "status-warn", hull: 95, line: '"Yawn… optics feel dry, blink a few times."' },
+  { state: BUDDY_STATES.LEVEL_UP, label: "LEVEL UP", cls: "status-good", hull: 100, line: '"Starlight upgrade! Check out the new gear!"' },
 ];
 
 // Utility formatting helpers
@@ -701,15 +709,42 @@ function renderSettingsPage() {
   setDebugToggleEl.classList.toggle("is-active", s.debugPanelEnabled);
 }
 
-// Floating +XP & Level Up FX
-function spawnFloatingXp(label) {
+// Floating -1 / +1 & +XP pills (grouped so they don't pile up)
+function spawnFloatingPill(text, kind = "gain", amount = 1, nowMs = performance.now()) {
+  if (!floatingXpLayerEl) return;
+
+  // Group rapid -1 / +1 ticks within 350ms into existing active floater of same kind
+  if (kind === "loss" || kind === "gain") {
+    const existing = activeFloaters.find(
+      (item) => item.kind === kind && nowMs - item.createdAt < 350 && item.el.isConnected,
+    );
+    if (existing) {
+      existing.totalAmount += amount;
+      existing.createdAt = nowMs;
+      const sign = existing.totalAmount > 0 ? "+" : "";
+      existing.el.textContent = `${sign}${existing.totalAmount}`;
+      return;
+    }
+  }
+
+  // Cap concurrent floaters to avoid visual pileup
+  while (activeFloaters.length >= 3) {
+    const oldest = activeFloaters.shift();
+    oldest?.el?.remove();
+  }
+
   const el = document.createElement("div");
-  el.className = "xp-float-item";
-  el.textContent = label;
+  el.className = `xp-float-item is-${kind}`;
+  el.textContent = text;
   floatingXpLayerEl.appendChild(el);
+
+  const entry = { kind, totalAmount: amount, createdAt: nowMs, el };
+  activeFloaters.push(entry);
+
   setTimeout(() => {
     el.remove();
-  }, 1600);
+    activeFloaters = activeFloaters.filter((item) => item !== entry);
+  }, 1500);
 }
 
 // Mission Instruction Helper
@@ -891,10 +926,12 @@ function renderUI(
     statusBadgeEl.classList.add("status-bad");
   }
 
-  // Mech Buddy & XP display
+  // 3D Mech Buddy & XP display
+  const levelUpActive = nowMs <= levelUpUntilMs;
   const buddyState = resolveBuddyState({
     postureSnapshot: snapshot,
     drinkFlushActive,
+    levelUpActive,
     blinkWarn: blinkSnapshot.warn,
     eyeRemindersEnabled: settings.eyeRemindersEnabled,
     manualPaused,
@@ -904,13 +941,18 @@ function renderUI(
 
   buddyLevelBadgeEl.textContent = `LV ${prog.level} • ${prog.currentPart}`;
   buddyStateLabelEl.textContent = BUDDY_CONDITION_LABELS[buddyState] || buddyState;
-  missionBuddySpeechEl.textContent = buddySpeech.getLine(buddyState, nowMs);
 
-  const buddyKey = `${buddyState}|${prog.level}|${Math.round(shieldVal)}|${Math.round(hullVal)}`;
-  if (buddyKey !== lastRenderedBuddyKey) {
-    lastRenderedBuddyKey = buddyKey;
-    missionBuddyMountEl.innerHTML = renderMechBuddySvg({
-      state: buddyState,
+  const speechText = buddySpeech.update(buddyState, {
+    nowMs,
+    damageMilestoneCrossed: damageSpeechPending,
+  });
+  damageSpeechPending = false;
+  missionBuddySpeechEl.textContent = speechText;
+
+  if (currentRoute === "mission") {
+    bot3d.mount(missionBuddyMountEl);
+    bot3d.setState({
+      mood: buddyState,
       level: prog.level,
       shield: shieldVal,
       hull: hullVal,
@@ -995,11 +1037,9 @@ function finalizeCurrentMission(endReason = "ended") {
   const stats = sessionStats.getSnapshot();
   const prog = progression.getSnapshot();
   const finalCondition =
-    endReason === "hull_zero" || snap.state === "MISSION_FAILED"
+    endReason === "hull_zero" || snap.state === "MISSION_FAILED" || snap.hull <= 0
       ? BUDDY_STATES.POWERED_DOWN
-      : snap.state === "BAD"
-        ? BUDDY_STATES.HURT
-        : BUDDY_STATES.HAPPY;
+      : resolveHealthMood(snap.hull);
 
   latestSummary = historyStore.recordSession({
     mode: snap.mode,
@@ -1032,21 +1072,25 @@ function renderSummaryPage() {
   const cond = summary.finalCondition || BUDDY_STATES.HAPPY;
   summaryConditionBadgeEl.textContent = BUDDY_CONDITION_LABELS[cond] || cond;
   summaryConditionBadgeEl.className = "status-badge";
-  if (cond === BUDDY_STATES.POWERED_DOWN || cond === BUDDY_STATES.HURT) {
+  if (cond === BUDDY_STATES.POWERED_DOWN || cond === BUDDY_STATES.DIZZY) {
     summaryConditionBadgeEl.classList.add("status-bad");
-  } else if (cond === BUDDY_STATES.WORRIED || cond === BUDDY_STATES.SLEEPY) {
+  } else if (cond === BUDDY_STATES.WORRIED || cond === BUDDY_STATES.SAD || cond === BUDDY_STATES.SLEEPY) {
     summaryConditionBadgeEl.classList.add("status-warn");
   } else {
     summaryConditionBadgeEl.classList.add("status-good");
   }
 
   const prog = progression.getSnapshot();
-  summaryBuddyMountEl.innerHTML = renderMechBuddySvg({
-    state: cond,
-    level: prog.level,
-    shield: cond === BUDDY_STATES.POWERED_DOWN ? 0 : 100,
-    hull: cond === BUDDY_STATES.POWERED_DOWN ? 0 : 100,
-  });
+  if (currentRoute === "summary") {
+    bot3d.mount(summaryBuddyMountEl);
+    bot3d.setHeadTarget(0, 0);
+    bot3d.setState({
+      mood: cond,
+      level: prog.level,
+      shield: cond === BUDDY_STATES.POWERED_DOWN ? 0 : 100,
+      hull: cond === BUDDY_STATES.POWERED_DOWN ? 0 : 100,
+    });
+  }
 
   summaryLevelLabelEl.textContent = `Level ${prog.level} • ${prog.currentPart}`;
   summaryXpEarnedEl.textContent = `+${summary.xpEarned} XP earned`;
@@ -1133,12 +1177,16 @@ function updateHeroDemo(stepIdx = heroDemoIndex) {
   heroDemoBadgeEl.textContent = item.label;
   heroDemoBadgeEl.className = `status-badge ${item.cls}`;
   heroBuddySpeechEl.textContent = item.line;
-  heroBuddyMountEl.innerHTML = renderMechBuddySvg({
-    state: item.state,
-    level: prog.level,
-    shield: item.state === BUDDY_STATES.HURT ? 45 : 100,
-    hull: item.state === BUDDY_STATES.HURT ? 80 : 100,
-  });
+  if (currentRoute === "home") {
+    bot3d.mount(heroBuddyMountEl);
+    bot3d.setHeadTarget(0, 0);
+    bot3d.setState({
+      mood: item.state,
+      level: prog.level,
+      shield: item.hull < 50 ? 0 : 100,
+      hull: item.hull,
+    });
+  }
 }
 
 function startHeroDemo() {
@@ -1252,12 +1300,22 @@ function processVideoFrame(timestampMs) {
     updateSetupChecklist(poseLandmarks, safeTs);
   }
 
+  // Follow user's head position smoothly with bot's glowing eyes & head
+  const lmNose = poseLandmarks?.[LANDMARK_INDEX.NOSE];
+  if (lmNose && lmNose.visibility >= 0.5) {
+    const mirroredNoseX = (1 - lmNose.x - 0.5) * 2.2;
+    const headY = (0.45 - lmNose.y) * 2.0;
+    bot3d.setHeadTarget(mirroredNoseX, headY);
+  }
+
   // Transition CALIBRATING -> GOOD enters Mission cleanly
   if (prevState === "CALIBRATING" && postureSnapshot.state === "GOOD") {
     sessionStats.start();
     progression.startMission();
+    reactionTracker.reset(postureSnapshot.shield, postureSnapshot.hull);
     missionSavedForCurrentRun = false;
     manualPaused = false;
+    damageSpeechPending = false;
     buddySpeech.reset();
     if (!replayActive && currentRoute === "setup") {
       window.location.hash = "#/mission";
@@ -1266,6 +1324,23 @@ function processVideoFrame(timestampMs) {
 
   const isGameActive =
     postureSnapshot.state === "GOOD" || postureSnapshot.state === "BAD";
+
+  // React to every Shield/Hull point lost (flinch + -1) or gained (+1), grouped cleanly
+  if (isGameActive || postureSnapshot.state === "MISSION_FAILED") {
+    const rx = reactionTracker.update({
+      shield: postureSnapshot.shield,
+      hull: postureSnapshot.hull,
+    });
+    if (rx.flinch) {
+      bot3d.triggerFlinch();
+    }
+    if (rx.damageMilestoneCrossed) {
+      damageSpeechPending = true;
+    }
+    for (const ev of rx.reactions) {
+      spawnFloatingPill(ev.label, ev.kind, ev.amount, safeTs);
+    }
+  }
 
   const blinkSnapshot = blinkTracker.update(selectedBlendshapes, safeTs, {
     isForward: drinkDetector.isFaceForward,
@@ -1291,9 +1366,10 @@ function processVideoFrame(timestampMs) {
     });
 
     for (const ev of xpResult.xpEvents) {
-      spawnFloatingXp(`+${ev.amount} XP (${ev.reason})`);
+      spawnFloatingPill(`+${ev.amount} XP (${ev.reason})`, "xp", 0, safeTs);
     }
     if (xpResult.leveledUp) {
+      levelUpUntilMs = safeTs + 2500;
       levelUpBannerUntilMs = safeTs + 5000;
       levelUpBannerEl.textContent = `LEVEL UP! Lv ${xpResult.newLevel} unlocked: ${xpResult.unlockedPart}`;
       levelUpBannerEl.classList.remove("hidden");
@@ -1459,11 +1535,15 @@ function handleRouteChange() {
   }
 
   if (route === "setup" && !replayActive) {
+    bot3d.setActive(false);
     prepareSetupPage();
+  } else if (route === "history" || route === "settings") {
+    bot3d.setActive(false);
   }
 
   if (route === "mission") {
     mountMediaStageInto(missionVideoSlotEl);
+    bot3d.mount(missionBuddyMountEl);
     renderMissionHeaderChips();
     renderUI(postureTracker.getSnapshot());
   }
@@ -1537,6 +1617,11 @@ failRestartBtnEl.addEventListener("click", () => {
   drinkDetector.reset();
   blinkTracker.reset();
   sessionStats.reset();
+  reactionTracker.reset(100, 100);
+  buddySpeech.reset();
+  damageSpeechPending = false;
+  levelUpUntilMs = 0;
+  coolantFlushUntilMs = 0;
   missionSavedForCurrentRun = false;
   manualPaused = false;
   navigateTo("setup");
@@ -1623,12 +1708,17 @@ window.addEventListener("keydown", (event) => {
 // Cleanup on unload
 window.addEventListener("beforeunload", () => {
   stopLoopAndStream();
+  bot3d.dispose();
   for (const runner of [poseLandmarker, objectDetector, faceLandmarker]) {
     if (runner) runner.close();
   }
   poseLandmarker = null;
   objectDetector = null;
   faceLandmarker = null;
+});
+
+window.addEventListener("resize", () => {
+  bot3d.resize();
 });
 
 window.addEventListener("hashchange", handleRouteChange);
@@ -1674,6 +1764,7 @@ if (import.meta.env.DEV) {
           el.classList.toggle("hidden", key !== "mission");
         }
         mountMediaStageInto(missionVideoSlotEl);
+        bot3d.mount(missionBuddyMountEl);
       },
       processVideoFrame,
       getLastTimestampMs: () => lastTimestampMs,
@@ -1685,13 +1776,17 @@ if (import.meta.env.DEV) {
         blinkTracker.reset();
         lastObjectDetectMs = null;
         coolantFlushUntilMs = 0;
+        levelUpUntilMs = 0;
         levelUpBannerUntilMs = 0;
         manualPaused = false;
+        damageSpeechPending = false;
         missionSavedForCurrentRun = false;
         frameTimestampsMs = [];
         currentFps = 0;
         sessionStats.start();
         progression.startMission();
+        reactionTracker.reset(100, 100);
+        buddySpeech.reset();
         const snap = keepBaseline
           ? postureTracker.resetRunKeepingBaseline()
           : postureTracker.restart();

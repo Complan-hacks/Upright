@@ -8,9 +8,12 @@ import {
 } from "../src/session.js";
 import {
   BUDDY_STATES,
+  BotReactionTracker,
   BuddySpeechController,
-  renderMechBuddySvg,
+  MOOD_SPEECH_LINES,
+  renderFallbackBotMarkup,
   resolveBuddyState,
+  resolveHealthMood,
 } from "../src/buddy.js";
 
 function makeMemoryStorage() {
@@ -130,48 +133,112 @@ test("SettingsStore persists mode, sound, volume, eye reminders, and debug panel
   });
 });
 
-test("Mech buddy resolves all 7 states, renders level parts, and avoids consecutive duplicate speech lines", () => {
+test("Bot moods resolve health bands + event overrides cleanly and fallback face renders", () => {
+  // Health bands
+  assert.equal(resolveHealthMood(100), BUDDY_STATES.HAPPY);
+  assert.equal(resolveHealthMood(80), BUDDY_STATES.HAPPY);
+  assert.equal(resolveHealthMood(79), BUDDY_STATES.WORRIED);
+  assert.equal(resolveHealthMood(50), BUDDY_STATES.WORRIED);
+  assert.equal(resolveHealthMood(49), BUDDY_STATES.SAD);
+  assert.equal(resolveHealthMood(20), BUDDY_STATES.SAD);
+  assert.equal(resolveHealthMood(19), BUDDY_STATES.DIZZY);
+  assert.equal(resolveHealthMood(1), BUDDY_STATES.DIZZY);
+  assert.equal(resolveHealthMood(0), BUDDY_STATES.POWERED_DOWN);
+
+  // Event & status overrides
   assert.equal(
-    resolveBuddyState({ postureSnapshot: { state: "MISSION_FAILED" } }),
+    resolveBuddyState({ postureSnapshot: { state: "MISSION_FAILED", hull: 0 } }),
     BUDDY_STATES.POWERED_DOWN,
   );
   assert.equal(
-    resolveBuddyState({ postureSnapshot: { state: "BAD" }, drinkFlushActive: true }),
+    resolveBuddyState({ postureSnapshot: { state: "GOOD", hull: 90 }, levelUpActive: true }),
+    BUDDY_STATES.LEVEL_UP,
+  );
+  assert.equal(
+    resolveBuddyState({ postureSnapshot: { state: "BAD", hull: 60 }, drinkFlushActive: true }),
     BUDDY_STATES.DRINKING,
   );
   assert.equal(
-    resolveBuddyState({ postureSnapshot: { state: "GOOD", damagePaused: true } }),
-    BUDDY_STATES.IDLE,
+    resolveBuddyState({ postureSnapshot: { state: "GOOD", hull: 90, damagePaused: true } }),
+    BUDDY_STATES.CURIOUS,
   );
   assert.equal(
-    resolveBuddyState({ postureSnapshot: { state: "GOOD", lookingAway: true } }),
-    BUDDY_STATES.IDLE,
+    resolveBuddyState({ postureSnapshot: { state: "GOOD", hull: 90, lookingAway: true } }),
+    BUDDY_STATES.CURIOUS,
   );
   assert.equal(
-    resolveBuddyState({ postureSnapshot: { state: "BAD" } }),
-    BUDDY_STATES.HURT,
+    resolveBuddyState({ postureSnapshot: { state: "GOOD", hull: 90 }, manualPaused: true }),
+    BUDDY_STATES.CURIOUS,
   );
   assert.equal(
-    resolveBuddyState({ postureSnapshot: { state: "GOOD", straightenUp: true } }),
-    BUDDY_STATES.WORRIED,
+    resolveBuddyState({ postureSnapshot: { state: "GOOD", hull: 90, straightenUp: true } }),
+    BUDDY_STATES.NERVOUS,
   );
   assert.equal(
-    resolveBuddyState({ postureSnapshot: { state: "GOOD" }, blinkWarn: true, eyeRemindersEnabled: true }),
+    resolveBuddyState({ postureSnapshot: { state: "GOOD", hull: 90 }, blinkWarn: true, eyeRemindersEnabled: true }),
     BUDDY_STATES.SLEEPY,
   );
   assert.equal(
-    resolveBuddyState({ postureSnapshot: { state: "GOOD" }, blinkWarn: true, eyeRemindersEnabled: false }),
+    resolveBuddyState({ postureSnapshot: { state: "GOOD", hull: 90 }, blinkWarn: true, eyeRemindersEnabled: false }),
     BUDDY_STATES.HAPPY,
   );
+  assert.equal(
+    resolveBuddyState({ postureSnapshot: { state: "BAD", hull: 35 } }),
+    BUDDY_STATES.SAD,
+  );
 
-  const svgLv5 = renderMechBuddySvg({ state: BUDDY_STATES.HURT, level: 5 });
-  assert.match(svgLv5, /mech-hurt/);
-  assert.match(svgLv5, /Aegis Halo Wings/);
+  const fallback = renderFallbackBotMarkup({ state: BUDDY_STATES.DIZZY, level: 4, shield: 12, hull: 15 });
+  assert.match(fallback, /fallback-bot/);
+  assert.match(fallback, /LV 4/);
+});
+
+test("BotReactionTracker emits -1 flinches, +1 gains, and 10-point loss speech milestones", () => {
+  const rx = new BotReactionTracker();
+  rx.reset(100, 100);
+
+  let ev = rx.update({ shield: 99, hull: 100 });
+  assert.equal(ev.flinch, true);
+  assert.equal(ev.reactions[0].label, "-1");
+  assert.equal(ev.damageMilestoneCrossed, false);
+
+  // Reach 10 total lost points -> crosses speech milestone
+  for (let s = 98; s >= 90; s--) {
+    ev = rx.update({ shield: s, hull: 100 });
+  }
+  assert.equal(ev.totalPointsLost, 10);
+  assert.equal(ev.damageMilestoneCrossed, true);
+
+  // Gain +1 hull
+  ev = rx.update({ shield: 90, hull: 101 });
+  assert.equal(ev.flinch, false);
+  assert.equal(ev.reactions[0].label, "+1");
+});
+
+test("BuddySpeechController has >= 4 quoted lines per mood, >= 3s spacing, and never repeats consecutively", () => {
+  for (const mood of Object.values(BUDDY_STATES)) {
+    assert.ok(Array.isArray(MOOD_SPEECH_LINES[mood]));
+    assert.ok(MOOD_SPEECH_LINES[mood].length >= 4, `${mood} needs >= 4 lines`);
+  }
 
   const speech = new BuddySpeechController();
-  const first = speech.getLine(BUDDY_STATES.HAPPY, 0, { minHoldMs: 0 });
-  assert.equal(speech.getLine(BUDDY_STATES.HAPPY, 1000, { minHoldMs: 0 }), first);
-  speech.getLine(BUDDY_STATES.WORRIED, 3000, { minHoldMs: 0 });
-  const third = speech.getLine(BUDDY_STATES.HAPPY, 6000, { minHoldMs: 0 });
-  assert.notEqual(third, first);
+  const first = speech.update(BUDDY_STATES.HAPPY, { nowMs: 0 });
+  assert.match(first, /^".+"$/);
+
+  // Mood change at 1.5s (< 3s) does not interrupt before 3s cooldown
+  const blocked = speech.update(BUDDY_STATES.NERVOUS, { nowMs: 1500 });
+  assert.equal(blocked, first);
+
+  // Mood change at 3.0s speaks new quoted line
+  const second = speech.update(BUDDY_STATES.NERVOUS, { nowMs: 3000 });
+  assert.match(second, /^".+"$/);
+  assert.notEqual(second, first);
+
+  // 10-point loss milestone at 6.5s speaks without repeating previous line
+  const third = speech.update(BUDDY_STATES.WORRIED, { nowMs: 6500, damageMilestoneCrossed: true });
+  assert.notEqual(third, second);
+
+  // Repeating back into HAPPY cycles lines without repeating the exact last line
+  const fourth = speech.update(BUDDY_STATES.HAPPY, { nowMs: 10000 });
+  assert.notEqual(fourth, first);
+  assert.notEqual(fourth, third);
 });
